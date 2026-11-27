@@ -164,15 +164,19 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
     if (owner) setAcct(owner.account_id);
   };
 
-  const valid =
-    (acct === NEW ? newAcct.trim() !== "" : true) &&
-    (byCode ? code.trim() !== "" : fundId !== "") &&
-    Number(amount) > 0 &&
-    Number(units) > 0 &&
-    date !== "" &&
-    (side === "switch"
-      ? (toFundId === NEW ? toCode.trim() !== "" && typedExisting?.id !== fundId : toFundId !== "") && Number(unitsIn) > 0
-      : side === "held" || money !== "");
+  // what the form still needs, shown under the save button
+  const missing = [
+    acct === NEW && newAcct.trim() === "" && "ชื่อบัญชีกองทุนใหม่",
+    (byCode ? code.trim() === "" : fundId === "") && (side === "switch" ? "กองทุนต้นทาง" : "กองทุน"),
+    side === "switch" && (toFundId === "" || (toFundId === NEW && toCode.trim() === "")) && "กองทุนปลายทาง",
+    side === "switch" && toFundId === NEW && fundId !== "" && typedExisting?.id === fundId && "กองทุนปลายทางที่ไม่ใช่กองทุนต้นทาง",
+    (side === "buy" || side === "sell") && money === "" && (side === "buy" ? "บัญชีที่โอนเงินซื้อ" : "บัญชีที่รับเงิน"),
+    date === "" && "วันที่",
+    !(Number(amount) > 0) && { buy: "จำนวนเงินที่ซื้อ", sell: "เงินที่ได้จากการขาย", switch: "มูลค่าที่สับเปลี่ยน", held: "ต้นทุนรวม" }[side],
+    !(Number(units) > 0) && { buy: "จำนวนหน่วยที่ได้", sell: "จำนวนหน่วยที่ขาย", switch: "หน่วยที่ขายออก", held: "จำนวนหน่วยที่ถืออยู่" }[side],
+    side === "switch" && !(Number(unitsIn) > 0) && "หน่วยที่ได้รับ",
+  ].filter((m): m is string => typeof m === "string");
+  const valid = missing.length === 0;
 
   const changeSide = (s: Side) => {
     // only a buy can open a new fund account
@@ -372,7 +376,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
           )}
           {srcPort && crossTo && crossTo.account_id !== srcPort.account_id && (
             <span className="small muted">
-              คนละบัญชี: บันทึกการโอน {fmtMoney(Number(amount) || 0)} จาก {srcPort.name} ไป {crossTo.name} ให้ด้วย
+              คนละบัญชี: บันทึกการโอน{Number(amount) > 0 ? ` ${fmtMoney(Number(amount))}` : ""} จาก {srcPort.name} ไป {crossTo.name} ให้ด้วย
             </span>
           )}
         </label>
@@ -428,7 +432,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
       )}
       {side === "switch" ? (
         <>
-          <NavHint label="ขายออก: " tn={navFrom} amount={amount} units={units} onUnits={(u) => setUnits(u)} />
+          <NavHint label="ขายออก: " tn={navFrom} amount={amount} units={units} onUnits={(u) => setUnits(u)} onAmount={setAmount} />
           <NavHint label="ได้รับ: " tn={navTo} amount={amount} units={unitsIn} onUnits={(u) => setUnitsIn(u)} />
         </>
       ) : (
@@ -461,6 +465,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
         <button className="primary" type="submit" disabled={!valid || saving}>
           {saving ? "กำลังบันทึก…" : `บันทึก${SIDE_LABEL[side]}`}
         </button>
+        {!valid && !saving && !(done && amount === "" && units === "") && <span className="muted small">ยังขาด: {missing.join(", ")}</span>}
         {done && <span className="ok-text small">{done}</span>}
         {error && <span className="error-text small">{error}</span>}
       </div>
