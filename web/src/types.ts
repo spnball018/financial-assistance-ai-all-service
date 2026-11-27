@@ -300,6 +300,15 @@ export interface ApiToken {
   revoked_at: string | null;
 }
 
+/** A Claude connector (MCP) the user approved; it can read, never change. */
+export interface McpConnection {
+  grant_id: string;
+  client_id: string;
+  client_name: string | null;
+  connected_at: string;
+  last_used_at: string | null;
+}
+
 /** Only the create response carries the token itself. */
 export interface CreatedApiToken extends ApiToken {
   token: string;
@@ -416,6 +425,27 @@ export interface FundSwitchInput {
 export interface NavRefresh {
   updated: { fund_id: number; code: string; nav: number; nav_date: string }[];
   failed: { fund_id: number; code: string; error: string }[];
+}
+
+export interface NavSync {
+  codes: number;
+  navs_saved: number;
+  funds_updated: number;
+  failed: { code: string; error: string }[];
+}
+
+export interface FundValuePoint {
+  date: string;
+  value: number;
+  cost: number;
+  by_fund: Record<string, number>;
+}
+
+export interface FundValueHistory {
+  account_id: number;
+  name: string;
+  funds: string[];
+  points: FundValuePoint[];
 }
 
 export interface TradeNav {
