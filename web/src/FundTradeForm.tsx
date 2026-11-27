@@ -109,6 +109,8 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
   const [newAcct, setNewAcct] = useState("");
   const [code, setCode] = useState("");
   const [fundId, setFundId] = useState<number | "">("");
+  // the fund switched into: one already in the account, or NEW (created first from toCode)
+  const [toFundId, setToFundId] = useState<number | "" | typeof NEW>("");
   const [toCode, setToCode] = useState("");
   const [date, setDate] = useState(prefill?.date ?? todayInBangkok());
   const [amount, setAmount] = useState(prefill?.amount ?? "");
@@ -138,11 +140,15 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
   const others = accounts.filter((a) => a.is_active && a.type !== "investment");
   const transfers = unlinked.filter((u) => (side === "sell" ? u.amount < 0 : u.amount > 0));
   const navFrom = useTradeNav(byCode ? code : (fund?.code ?? ""), date);
-  const toFund = port?.funds.find((f) => f.code.toUpperCase() === toCode.trim().toUpperCase());
-  const navTo = useTradeNav(side === "switch" ? toCode : "", date);
+  const toFund = toFundId === NEW ? undefined : port?.funds.find((f) => f.id === toFundId);
+  const toFunds = (fundId === "" ? [] : (port?.funds ?? [])).filter((f) => f.is_active && f.id !== fundId);
+  // a code typed for a new fund that the account already has: switch into that one
+  const typedExisting = toFundId === NEW ? port?.funds.find((f) => f.code.toUpperCase() === toCode.trim().toUpperCase()) : undefined;
+  const navTo = useTradeNav(side === "switch" ? (toFundId === NEW ? toCode : (toFund?.code ?? "")) : "", date);
   /** sell and switch: one list of the funds held, grouped by fund account; picking one picks its account */
   const pickFund = (id: number | "") => {
     setFundId(id);
+    setToFundId((t) => (t === NEW ? NEW : ""));
     const owner = ports.find((p) => p.funds.some((f) => f.id === id));
     if (owner) setAcct(owner.account_id);
   };
@@ -153,7 +159,9 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
     Number(amount) > 0 &&
     Number(units) > 0 &&
     date !== "" &&
-    (side === "switch" ? toCode.trim() !== "" && toFund?.id !== fundId && Number(unitsIn) > 0 : side === "held" || money !== "");
+    (side === "switch"
+      ? (toFundId === NEW ? toCode.trim() !== "" && typedExisting?.id !== fundId : toFundId !== "") && Number(unitsIn) > 0
+      : side === "held" || money !== "");
 
   const changeSide = (s: Side) => {
     // only a buy can open a new fund account
@@ -161,6 +169,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
     setSide(s);
     setMoney("");
     setFundId("");
+    setToFundId("");
     setToCode("");
     setDone(null);
   };
@@ -191,7 +200,8 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
       if (side === "switch") {
         await api.addFundSwitch({
           from_fund_id: Number(fundId),
-          ...(toFund ? { to_fund_id: toFund.id } : { to_fund_code: toCode.trim() }),
+          // a new fund is created first (name and NAV from Finnomena), in the same transaction as the switch
+          ...(toFundId !== NEW ? { to_fund_id: Number(toFundId) } : { to_fund_code: toCode.trim() }),
           trade_date: date,
           amount,
           units_out: units,
@@ -217,6 +227,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
       setDone(`บันทึก${SIDE_LABEL[side]} ${fundCode} ${fmtUnits(Number(units))} หน่วย ${fmtMoney(Number(amount))} แล้ว`);
       setCode("");
       setFundId("");
+      setToFundId("");
       setToCode("");
       setAmount("");
       setUnits("");
@@ -308,31 +319,42 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
 
       {side === "switch" ? (
         <label>
-          ไปกองทุน (รหัส)
-          <input
-            list="switch-to-codes"
-            value={toCode}
-            onChange={(e) => setToCode(e.target.value.toUpperCase())}
-            placeholder="เช่น KFSDIV"
-            autoCapitalize="characters"
+          ไปกองทุน
+          <select
+            value={toFundId}
+            onChange={(e) => setToFundId(e.target.value === NEW ? NEW : e.target.value ? Number(e.target.value) : "")}
+            disabled={fundId === ""}
             required
-          />
-          <datalist id="switch-to-codes">
-            {(fundId === "" ? [] : (port?.funds ?? [])).filter((f) => f.is_active && f.id !== fundId).map((f) => (
-              <option key={f.id} value={f.code}>
-                {f.name ?? ""}
+          >
+            <option value="">{fundId === "" ? "— เลือกกองทุนต้นทางก่อน —" : "— เลือกกองทุน —"}</option>
+            {toFunds.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.code}
+                {f.name ? ` · ${f.name}` : ""}
               </option>
             ))}
-          </datalist>
-          <span className="small muted">
-            {toFund && toFund.id === fundId
-              ? "เลือกกองทุนอื่นที่ไม่ใช่กองทุนต้นทาง"
-              : toFund
-                ? (toFund.name ?? "")
-                : toCode.trim()
-                  ? "กองทุนใหม่: ระบบจะเพิ่มในบัญชีเดียวกันและดึงชื่อจาก Finnomena"
-                  : ""}
-          </span>
+            <option value={NEW}>+ กองทุนใหม่…</option>
+          </select>
+          {toFundId === NEW && (
+            <>
+              <input
+                value={toCode}
+                onChange={(e) => setToCode(e.target.value.toUpperCase())}
+                placeholder="รหัสกองทุนใหม่ เช่น KFSDIV"
+                autoCapitalize="characters"
+                required
+              />
+              <span className="small muted">
+                {typedExisting?.id === fundId
+                  ? "เลือกกองทุนอื่นที่ไม่ใช่กองทุนต้นทาง"
+                  : typedExisting
+                    ? `มีในบัญชีแล้ว: จะสับเปลี่ยนเข้า ${typedExisting.code}`
+                    : toCode.trim()
+                      ? "ระบบจะเพิ่มกองทุนนี้ในบัญชีเดียวกันก่อน (ดึงชื่อจาก Finnomena) แล้วจึงบันทึกการสับเปลี่ยน"
+                      : ""}
+              </span>
+            </>
+          )}
         </label>
       ) : side === "held" ? (
         <span className="form-grid-gap" />
