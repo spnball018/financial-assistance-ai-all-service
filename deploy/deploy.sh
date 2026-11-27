@@ -4,8 +4,9 @@
 #   deploy/deploy.sh            # profile tunnel (home server behind Cloudflare Tunnel)
 #   deploy/deploy.sh public     # profile public (Caddy + Let's Encrypt)
 #
-# expense-api runs `alembic upgrade head` itself when it starts. Docker needs sudo on some machines:
-# set DOCKER="sudo docker" (it is picked automatically when plain `docker` is not allowed).
+# expense-api runs `alembic upgrade head` itself when it starts. Uses `docker-compose` when it is
+# installed, otherwise `docker compose`; set COMPOSE to choose (e.g. COMPOSE="docker compose").
+# Docker needs sudo on some machines: sudo is added when plain `docker` is not allowed (or set SUDO).
 set -euo pipefail
 
 PROFILE="${1:-tunnel}"
@@ -13,10 +14,38 @@ case "$PROFILE" in tunnel | public) ;; *) echo "profile must be tunnel or public
 
 cd "$(dirname "$0")/.."
 
-if [ -z "${DOCKER:-}" ]; then
-  if docker info >/dev/null 2>&1; then DOCKER=docker; else DOCKER="sudo docker"; fi
+if [ -z "${SUDO+set}" ]; then
+  if docker info >/dev/null 2>&1; then SUDO=""; else SUDO="sudo"; fi
 fi
-compose() { $DOCKER compose --profile "$PROFILE" "$@"; }
+if [ -z "${COMPOSE:-}" ]; then
+  if command -v docker-compose >/dev/null 2>&1; then COMPOSE=docker-compose
+  elif $SUDO docker compose version >/dev/null 2>&1; then COMPOSE="docker compose"
+  else echo "neither docker-compose nor docker compose is installed" >&2; exit 1
+  fi
+fi
+compose() { $SUDO $COMPOSE --profile "$PROFILE" "$@"; }
+echo "using: ${SUDO:+$SUDO }$COMPOSE ($($SUDO $COMPOSE version --short 2>/dev/null || echo '?'))"
+
+# Every container of the project running, and healthy where it has a healthcheck. docker-compose v1
+# has no `up --wait`, so this polls `docker inspect` (works with both).
+wait_healthy() {
+  local deadline=$((SECONDS + 300)) ids state bad
+  while :; do
+    ids=$(compose ps -q)
+    bad=""
+    if [ -z "$ids" ]; then bad="no containers"; else
+      while read -r state; do
+        case "$state" in
+          *" running" | *" running healthy") ;;
+          *) bad="$bad\n  $state" ;;
+        esac
+      done < <($SUDO docker inspect --format '{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $ids)
+    fi
+    [ -z "$bad" ] && return 0
+    if [ $SECONDS -ge $deadline ]; then echo -e "not ready after 5 minutes:$bad" >&2; return 1; fi
+    sleep 5
+  done
+}
 
 # Files that are not in git. A missing file mounted as a volume makes docker create a directory instead.
 missing=0
@@ -43,8 +72,9 @@ else
   git log --oneline "$before..$after"
 fi
 
-# --wait: return once every started service is healthy (or running, for those without a healthcheck)
-if ! compose up -d --build --wait --wait-timeout 300; then
+compose up -d --build
+echo "waiting for the services to be healthy..."
+if ! wait_healthy; then
   echo "some services did not become healthy; recent logs:" >&2
   compose ps >&2
   compose logs --tail 50 expense-api >&2
@@ -53,5 +83,5 @@ fi
 
 compose ps
 # old images from previous builds
-$DOCKER image prune -f >/dev/null
+$SUDO docker image prune -f >/dev/null
 echo "deployed $after (profile $PROFILE)"
