@@ -91,6 +91,9 @@ export interface Prefill {
 }
 
 const NEW = "new";
+/** Both set and equal, ignoring case and spaces at the ends (as the server compares them). */
+const sameInstitution = (a: string | null, b: string | null) =>
+  !!a?.trim() && !!b?.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
 const digits = (v: string) => v.replace(/[^\d.]/g, "");
 
 /** Buy, sell, switch, or units already held, in one form: the fund account (or a new one), the fund by its code
@@ -140,10 +143,23 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
   const others = accounts.filter((a) => a.is_active && a.type !== "investment");
   const transfers = unlinked.filter((u) => (side === "sell" ? u.amount < 0 : u.amount > 0));
   const navFrom = useTradeNav(byCode ? code : (fund?.code ?? ""), date);
-  const toFund = toFundId === NEW ? undefined : port?.funds.find((f) => f.id === toFundId);
-  const toFunds = (fundId === "" ? [] : (port?.funds ?? [])).filter((f) => f.is_active && f.id !== fundId);
-  // a code typed for a new fund that the account already has: switch into that one
-  const typedExisting = toFundId === NEW ? port?.funds.find((f) => f.code.toUpperCase() === toCode.trim().toUpperCase()) : undefined;
+  // switch into: a fund of the same account, or of another fund account at the same institution
+  // (e.g. one account per fund at BBL; the transfer between the two accounts is recorded with the switch)
+  const srcPort = fundId === "" ? undefined : ports.find((p) => p.funds.some((f) => f.id === fundId));
+  const toPorts = srcPort
+    ? ports
+        .filter((p) => p.account_id === srcPort.account_id || sameInstitution(p.institution, srcPort.institution))
+        .map((p) => ({ ...p, funds: p.funds.filter((f) => f.is_active && f.id !== fundId) }))
+        .filter((p) => p.funds.length > 0)
+    : [];
+  const toFund = toFundId === NEW ? undefined : toPorts.flatMap((p) => p.funds).find((f) => f.id === toFundId);
+  // a code typed for a new fund that one of those accounts already has: switch into that one
+  const typedExisting =
+    toFundId === NEW && srcPort
+      ? [srcPort, ...toPorts].flatMap((p) => p.funds).find((f) => f.code.toUpperCase() === toCode.trim().toUpperCase())
+      : undefined;
+  const toAccount = (id: number | undefined) => (id == null ? undefined : ports.find((p) => p.funds.some((f) => f.id === id)));
+  const crossTo = toAccount(toFund?.id ?? typedExisting?.id);
   const navTo = useTradeNav(side === "switch" ? (toFundId === NEW ? toCode : (toFund?.code ?? "")) : "", date);
   /** sell and switch: one list of the funds held, grouped by fund account; picking one picks its account */
   const pickFund = (id: number | "") => {
@@ -201,7 +217,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
         await api.addFundSwitch({
           from_fund_id: Number(fundId),
           // a new fund is created first (name and NAV from Finnomena), in the same transaction as the switch
-          ...(toFundId !== NEW ? { to_fund_id: Number(toFundId) } : { to_fund_code: toCode.trim() }),
+          ...(toFundId !== NEW ? { to_fund_id: Number(toFundId) } : typedExisting ? { to_fund_id: typedExisting.id } : { to_fund_code: toCode.trim() }),
           trade_date: date,
           amount,
           units_out: units,
@@ -327,11 +343,15 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
             required
           >
             <option value="">{fundId === "" ? "— เลือกกองทุนต้นทางก่อน —" : "— เลือกกองทุน —"}</option>
-            {toFunds.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.code}
-                {f.name ? ` · ${f.name}` : ""}
-              </option>
+            {toPorts.map((p) => (
+              <optgroup key={p.account_id} label={p.name}>
+                {p.funds.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.code}
+                    {f.name ? ` · ${f.name}` : ""}
+                  </option>
+                ))}
+              </optgroup>
             ))}
             <option value={NEW}>+ กองทุนใหม่…</option>
           </select>
@@ -350,10 +370,15 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
                   : typedExisting
                     ? `มีในบัญชีแล้ว: จะสับเปลี่ยนเข้า ${typedExisting.code}`
                     : toCode.trim()
-                      ? "ระบบจะเพิ่มกองทุนนี้ในบัญชีเดียวกันก่อน (ดึงชื่อจาก Finnomena) แล้วจึงบันทึกการสับเปลี่ยน"
+                      ? `ระบบจะเพิ่มกองทุนนี้ในบัญชี ${srcPort?.name ?? ""} ก่อน (ดึงชื่อจาก Finnomena) แล้วจึงบันทึกการสับเปลี่ยน`
                       : ""}
               </span>
             </>
+          )}
+          {srcPort && crossTo && crossTo.account_id !== srcPort.account_id && (
+            <span className="small muted">
+              คนละบัญชี: บันทึกการโอน {fmtMoney(Number(amount) || 0)} จาก {srcPort.name} ไป {crossTo.name} ให้ด้วย
+            </span>
           )}
         </label>
       ) : side === "held" ? (
@@ -432,7 +457,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
           {
             buy: "เงินซื้อเป็นการโอนจากบัญชีของคุณเข้าบัญชีกองทุน (ไม่นับเป็นรายจ่าย) ถ้าการโอนนี้มาจากอีเมลธนาคารแล้ว ให้เลือกจาก \"รายการโอนที่มีอยู่แล้ว\" จะได้ไม่บันทึกซ้ำ จำนวนหน่วยที่ได้จริงดูจากใบยืนยันการซื้อ (ค่าธรรมเนียมทำให้ต่างจากที่คำนวณได้)",
             sell: "เงินที่ขายได้โอนออกจากบัญชีกองทุนไปบัญชีที่เลือก กำไร/ขาดทุนคิดจากต้นทุนเฉลี่ย",
-            switch: "สับเปลี่ยนระหว่างกองทุนในบัญชีเดียวกัน ไม่มีเงินเข้าหรือออกจากบัญชี",
+            switch: "สับเปลี่ยนระหว่างกองทุนในบัญชีเดียวกัน หรือบัญชีกองทุนที่สถาบันเดียวกัน ถ้าคนละบัญชี ระบบบันทึกการโอนระหว่างสองบัญชีให้",
             held: "หน่วยที่ถืออยู่ก่อนเริ่มใช้ระบบ ไม่มีการโอนเงิน ถ้าไม่รู้ต้นทุนจริง ใส่จำนวนหน่วยแล้วกด \"ใช้ยอดนี้\" เพื่อใช้มูลค่าตาม NAV ของวันที่นั้นเป็นต้นทุน",
           }[side]
         }
