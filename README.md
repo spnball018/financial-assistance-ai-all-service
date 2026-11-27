@@ -112,6 +112,9 @@ be on Cloudflare.
    `https://pfa.panusian.com/api/auth/callback` and `https://pfa.panusian.com/api/gmail/callback`.
 5. `docker compose --profile tunnel up -d --build`
 
+Later updates: `deploy/deploy.sh` (or `deploy/deploy.sh public` behind Caddy) checks the files that
+are not in git, pulls `main` and the submodules, rebuilds, and waits until every service is healthy.
+
 `db-backup` writes a `pg_dump -Fc` to `./data/backups` every 24 hours and keeps 14 days
 (`BACKUP_KEEP_DAYS`). Copy them off the machine; restore with
 `pg_restore -h localhost -U postgres -d financial --clean <file>`.
