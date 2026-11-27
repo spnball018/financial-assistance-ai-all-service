@@ -49,10 +49,16 @@ wait_healthy() {
 
 # Files that are not in git. A missing file mounted as a volume makes docker create a directory instead.
 missing=0
-for f in .env expense-api/.env credentials.json gmail-service/token.json; do
+for f in .env expense-api/.env credentials.json; do
   if [ ! -f "$f" ]; then echo "missing file: $f" >&2; missing=1; fi
 done
 [ "$missing" = 0 ] || exit 1
+# token.json is only for calls to gmail-service without a Bearer token (the chatbot / langgraph);
+# expense-api sends each user's own token. Without it docker mounts an empty directory there.
+if [ ! -f gmail-service/token.json ]; then
+  echo "note: no gmail-service/token.json; the web app does not need it, the chatbot does" \
+       "(docker compose --profile manual up --build gmail-auth)" >&2
+fi
 
 # The server should never carry local edits to tracked files: a pull on top of them can fail halfway.
 if ! git diff --quiet || ! git diff --cached --quiet; then
