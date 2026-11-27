@@ -341,3 +341,22 @@ def test_finnomena_client_reads_the_public_fund_api():
         src.latest("BROKEN")
     assert len([u for u in seen if "BROKEN" in u]) == 3
     assert src.latest("FLAKY") == (date(2026, 10, 29), Decimal("29.1027"))   # a 502, then the answer
+
+
+def test_switch_into_a_fund_not_recorded_yet_by_its_code(api, db, port, nav):
+    acc, usa = port
+    buy(api, usa, "1000", "100", day="2026-09-01", held_before=True)
+    body = {"from_fund_id": usa, "trade_date": "2026-10-29", "amount": "600", "units_out": "50", "units_in": "75.5"}
+    assert api.post("/funds/switches", json=body).status_code == 422                    # no fund to switch into
+    assert api.post("/funds/switches", json={**body, "to_fund_id": usa, "to_fund_code": "X"}).status_code == 422
+    # a code that fails the switch (more units than held) adds no fund either
+    assert api.post("/funds/switches", json={**body, "to_fund_code": "B-CHINAARMF", "units_out": "101"}).status_code == 422
+    assert [f["code"] for f in account(api, acc)["funds"]] == ["K-USA-A(A)"]
+    sw = api.post("/funds/switches", json={**body, "to_fund_code": "B-CHINAARMF"})
+    assert sw.status_code == 201, sw.text
+    f = [f for f in account(api, acc)["funds"] if f["code"] == "B-CHINAARMF"][0]
+    assert (f["id"], f["name"], f["units"], f["cost"]) == \
+        (sw.json()["buy"]["fund_id"], "กองทุนเปิดบัวหลวงหุ้นจีนเอแชร์เพื่อการเลี้ยงชีพ", 75.5, 600)
+    # the same code again switches into the same fund
+    again = api.post("/funds/switches", json={**body, "to_fund_code": "B-CHINAARMF", "units_out": "10"}).json()
+    assert again["buy"]["fund_id"] == f["id"]

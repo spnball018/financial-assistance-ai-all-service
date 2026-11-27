@@ -109,7 +109,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
   const [newAcct, setNewAcct] = useState("");
   const [code, setCode] = useState("");
   const [fundId, setFundId] = useState<number | "">("");
-  const [toFundId, setToFundId] = useState<number | "">("");
+  const [toCode, setToCode] = useState("");
   const [date, setDate] = useState(prefill?.date ?? todayInBangkok());
   const [amount, setAmount] = useState(prefill?.amount ?? "");
   const [units, setUnits] = useState("");
@@ -138,7 +138,14 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
   const others = accounts.filter((a) => a.is_active && a.type !== "investment");
   const transfers = unlinked.filter((u) => (side === "sell" ? u.amount < 0 : u.amount > 0));
   const navFrom = useTradeNav(byCode ? code : (fund?.code ?? ""), date);
-  const navTo = useTradeNav(side === "switch" ? (port?.funds.find((f) => f.id === toFundId)?.code ?? "") : "", date);
+  const toFund = port?.funds.find((f) => f.code.toUpperCase() === toCode.trim().toUpperCase());
+  const navTo = useTradeNav(side === "switch" ? toCode : "", date);
+  /** sell and switch: one list of the funds held, grouped by fund account; picking one picks its account */
+  const pickFund = (id: number | "") => {
+    setFundId(id);
+    const owner = ports.find((p) => p.funds.some((f) => f.id === id));
+    if (owner) setAcct(owner.account_id);
+  };
 
   const valid =
     (acct === NEW ? newAcct.trim() !== "" : true) &&
@@ -146,7 +153,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
     Number(amount) > 0 &&
     Number(units) > 0 &&
     date !== "" &&
-    (side === "switch" ? toFundId !== "" && toFundId !== fundId && Number(unitsIn) > 0 : side === "held" || money !== "");
+    (side === "switch" ? toCode.trim() !== "" && toFund?.id !== fundId && Number(unitsIn) > 0 : side === "held" || money !== "");
 
   const changeSide = (s: Side) => {
     // only a buy can open a new fund account
@@ -154,6 +161,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
     setSide(s);
     setMoney("");
     setFundId("");
+    setToCode("");
     setDone(null);
   };
 
@@ -183,7 +191,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
       if (side === "switch") {
         await api.addFundSwitch({
           from_fund_id: Number(fundId),
-          to_fund_id: Number(toFundId),
+          ...(toFund ? { to_fund_id: toFund.id } : { to_fund_code: toCode.trim() }),
           trade_date: date,
           amount,
           units_out: units,
@@ -209,7 +217,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
       setDone(`บันทึก${SIDE_LABEL[side]} ${fundCode} ${fmtUnits(Number(units))} หน่วย ${fmtMoney(Number(amount))} แล้ว`);
       setCode("");
       setFundId("");
-      setToFundId("");
+      setToCode("");
       setAmount("");
       setUnits("");
       setUnitsIn("");
@@ -233,6 +241,8 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
           </button>
         ))}
       </div>
+      {byCode && (
+        <>
       <label>
         บัญชีกองทุน (บลจ.)
         <select value={acct} onChange={(e) => setAcct(e.target.value === NEW ? NEW : Number(e.target.value))}>
@@ -252,6 +262,8 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
         </label>
       ) : (
         <span className="form-grid-gap" />
+      )}
+        </>
       )}
 
       {byCode ? (
@@ -279,12 +291,16 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
       ) : (
         <label>
           {side === "switch" ? "จากกองทุน" : "กองทุน"}
-          <select value={fundId} onChange={(e) => setFundId(e.target.value ? Number(e.target.value) : "")} required>
+          <select value={fundId} onChange={(e) => pickFund(e.target.value ? Number(e.target.value) : "")} required>
             <option value="">— เลือกกองทุน —</option>
-            {(port?.funds ?? []).filter((f) => f.units > 0).map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.code} · ถือ {fmtUnits(f.units)} หน่วย
-              </option>
+            {ports.filter((p) => p.funds.some((f) => f.units > 0)).map((p) => (
+              <optgroup key={p.account_id} label={p.name}>
+                {p.funds.filter((f) => f.units > 0).map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.code} · ถือ {fmtUnits(f.units)} หน่วย
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
@@ -292,16 +308,31 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
 
       {side === "switch" ? (
         <label>
-          ไปกองทุน
-          <select value={toFundId} onChange={(e) => setToFundId(e.target.value ? Number(e.target.value) : "")} required>
-            <option value="">— เลือกกองทุน —</option>
-            {(port?.funds ?? []).filter((f) => f.is_active && f.id !== fundId).map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.code}
-                {f.name ? ` · ${f.name}` : ""}
+          ไปกองทุน (รหัส)
+          <input
+            list="switch-to-codes"
+            value={toCode}
+            onChange={(e) => setToCode(e.target.value.toUpperCase())}
+            placeholder="เช่น KFSDIV"
+            autoCapitalize="characters"
+            required
+          />
+          <datalist id="switch-to-codes">
+            {(fundId === "" ? [] : (port?.funds ?? [])).filter((f) => f.is_active && f.id !== fundId).map((f) => (
+              <option key={f.id} value={f.code}>
+                {f.name ?? ""}
               </option>
             ))}
-          </select>
+          </datalist>
+          <span className="small muted">
+            {toFund && toFund.id === fundId
+              ? "เลือกกองทุนอื่นที่ไม่ใช่กองทุนต้นทาง"
+              : toFund
+                ? (toFund.name ?? "")
+                : toCode.trim()
+                  ? "กองทุนใหม่: ระบบจะเพิ่มในบัญชีเดียวกันและดึงชื่อจาก Finnomena"
+                  : ""}
+          </span>
         </label>
       ) : side === "held" ? (
         <span className="form-grid-gap" />

@@ -403,7 +403,9 @@ export interface FundTradeInput {
 
 export interface FundSwitchInput {
   from_fund_id: number;
-  to_fund_id: number;
+  /** the fund switched into: its id, or a code in the same account (a code not there yet is added) */
+  to_fund_id?: number;
+  to_fund_code?: string;
   trade_date: string;
   amount: string;
   units_out: string;

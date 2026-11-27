@@ -147,7 +147,9 @@ def add_trade(body: TradeIn, uid: int = Depends(current_user_id),
 
 class SwitchIn(BaseModel):
     from_fund_id: int
-    to_fund_id: int
+    # the fund switched into: to_fund_id, or to_fund_code in the same account (a code not there yet is added)
+    to_fund_id: Optional[int] = None
+    to_fund_code: Optional[str] = Field(None, min_length=1, max_length=50)
     trade_date: date
     amount: Decimal = Field(gt=0, max_digits=15, decimal_places=2)
     units_out: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
@@ -158,10 +160,28 @@ class SwitchIn(BaseModel):
 
 
 @router.post("/funds/switches", status_code=201)
-def add_switch(body: SwitchIn, uid: int = Depends(current_user_id)):
-    """Switch between two funds of the same account: a sell and a buy of the same amount, no transfer."""
+def add_switch(body: SwitchIn, uid: int = Depends(current_user_id),
+               source: Optional[NavSource] = Depends(get_nav_source)):
+    """Switch between two funds of the same account: a sell and a buy of the same amount, no transfer.
+    A new fund (to_fund_code) and the switch are saved together, or neither is."""
+    if (body.to_fund_id is None) == (body.to_fund_code is None):
+        raise HTTPException(status_code=422, detail="give to_fund_id or to_fund_code")
+    switch = body.model_dump(exclude={"to_fund_code"})
+    found = None
+    if body.to_fund_id is None:
+        with get_engine().connect() as conn:
+            account_id = _run(lambda: service.get_fund(conn, uid, body.from_fund_id))["account_id"]
+            exists = service.find_fund(conn, uid, account_id, body.to_fund_code)
+        if exists is None:   # look the new code up before the transaction, not inside it
+            found = service.lookup(source, body.to_fund_code.strip())
     with get_engine().begin() as conn:
-        return _run(lambda: service.add_switch(conn, uid, **body.model_dump()))
+        def run():
+            if body.to_fund_id is None:
+                account_id = service.get_fund(conn, uid, body.from_fund_id)["account_id"]
+                switch["to_fund_id"] = service.find_fund(conn, uid, account_id, body.to_fund_code) or \
+                    service.create_fund(conn, uid, account_id=account_id, code=body.to_fund_code, found=found)["id"]
+            return service.add_switch(conn, uid, **switch)
+        return _run(run)
 
 
 @router.delete("/funds/trades/{trade_id}", status_code=204)
