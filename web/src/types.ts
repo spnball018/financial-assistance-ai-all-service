@@ -417,6 +417,8 @@ export interface FundSwitchInput {
   to_fund_code?: string;
   trade_date: string;
   amount: string;
+  /** the NAV the amount was worked out from; omitted: amount / units */
+  nav_out?: string | null;
   units_out: string;
   units_in: string;
   note: string | null;

@@ -164,6 +164,10 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
     if (owner) setAcct(owner.account_id);
   };
 
+  // a switch is done in units: unless the user types the amount, it is units out x the NAV on the date
+  const autoAmount =
+    side === "switch" && amount === "" && Number(units) > 0 && navFrom.nav ? (Number(units) * navFrom.nav.nav).toFixed(2) : "";
+  const amountToSave = amount || autoAmount;
   // what the form still needs, shown under the save button
   const missing = [
     acct === NEW && newAcct.trim() === "" && "ชื่อบัญชีกองทุนใหม่",
@@ -172,7 +176,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
     side === "switch" && toFundId === NEW && fundId !== "" && typedExisting?.id === fundId && "กองทุนปลายทางที่ไม่ใช่กองทุนต้นทาง",
     (side === "buy" || side === "sell") && money === "" && (side === "buy" ? "บัญชีที่โอนเงินซื้อ" : "บัญชีที่รับเงิน"),
     date === "" && "วันที่",
-    !(Number(amount) > 0) && { buy: "จำนวนเงินที่ซื้อ", sell: "เงินที่ได้จากการขาย", switch: "มูลค่าที่สับเปลี่ยน", held: "ต้นทุนรวม" }[side],
+    !(Number(amountToSave) > 0) && { buy: "จำนวนเงินที่ซื้อ", sell: "เงินที่ได้จากการขาย", switch: "มูลค่าที่สับเปลี่ยน", held: "ต้นทุนรวม" }[side],
     !(Number(units) > 0) && { buy: "จำนวนหน่วยที่ได้", sell: "จำนวนหน่วยที่ขาย", switch: "หน่วยที่ขายออก", held: "จำนวนหน่วยที่ถืออยู่" }[side],
     side === "switch" && !(Number(unitsIn) > 0) && "หน่วยที่ได้รับ",
   ].filter((m): m is string => typeof m === "string");
@@ -218,7 +222,8 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
           // a new fund is created first (name and NAV from Finnomena), in the same transaction as the switch
           ...(toFundId !== NEW ? { to_fund_id: Number(toFundId) } : typedExisting ? { to_fund_id: typedExisting.id } : { to_fund_code: toCode.trim() }),
           trade_date: date,
-          amount,
+          amount: amountToSave,
+          nav_out: autoAmount ? navFrom.nav!.nav.toFixed(4) : null,
           units_out: units,
           units_in: unitsIn,
           note: note.trim() || null,
@@ -239,7 +244,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
         });
       }
       const fundCode = byCode ? code.trim() : (fund?.code ?? "");
-      setDone(`บันทึก${SIDE_LABEL[side]} ${fundCode} ${fmtUnits(Number(units))} หน่วย ${fmtMoney(Number(amount))} แล้ว`);
+      setDone(`บันทึก${SIDE_LABEL[side]} ${fundCode} ${fmtUnits(Number(units))} หน่วย ${fmtMoney(Number(amountToSave))} แล้ว`);
       setCode("");
       setFundId("");
       setToFundId("");
@@ -376,7 +381,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
           )}
           {srcPort && crossTo && crossTo.account_id !== srcPort.account_id && (
             <span className="small muted">
-              คนละบัญชี: บันทึกการโอน{Number(amount) > 0 ? ` ${fmtMoney(Number(amount))}` : ""} จาก {srcPort.name} ไป {crossTo.name} ให้ด้วย
+              คนละบัญชี: บันทึกการโอน{Number(amountToSave) > 0 ? ` ${fmtMoney(Number(amountToSave))}` : ""} จาก {srcPort.name} ไป {crossTo.name} ให้ด้วย
             </span>
           )}
         </label>
@@ -413,7 +418,15 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
       </label>
       <label>
         {{ buy: "จำนวนเงินที่ซื้อ (บาท)", sell: "เงินที่ได้จากการขาย (บาท)", switch: "มูลค่าที่สับเปลี่ยน (บาท)", held: "ต้นทุนรวม (บาท)" }[side]}
-        <input inputMode="decimal" value={amount} disabled={money.startsWith("txn:")} onChange={(e) => setAmount(digits(e.target.value))} placeholder="0.00" required />
+        <input
+          inputMode="decimal"
+          value={amount}
+          disabled={money.startsWith("txn:")}
+          onChange={(e) => setAmount(digits(e.target.value))}
+          placeholder={side === "switch" ? (autoAmount ? fmtMoney(Number(autoAmount)) : "ไม่ต้องใส่: คิดจากหน่วย × NAV") : "0.00"}
+          required={side !== "switch"}
+        />
+        {side === "switch" && autoAmount && <span className="small muted">คิดจาก {fmtUnits(Number(units))} หน่วย × NAV {navFrom.nav!.nav.toFixed(4)}</span>}
       </label>
       <label>
         {{ buy: "จำนวนหน่วยที่ได้", sell: "จำนวนหน่วยที่ขาย", switch: "หน่วยที่ขายออก", held: "จำนวนหน่วยที่ถืออยู่" }[side]}
@@ -432,8 +445,8 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
       )}
       {side === "switch" ? (
         <>
-          <NavHint label="ขายออก: " tn={navFrom} amount={amount} units={units} onUnits={(u) => setUnits(u)} onAmount={setAmount} />
-          <NavHint label="ได้รับ: " tn={navTo} amount={amount} units={unitsIn} onUnits={(u) => setUnitsIn(u)} />
+          <NavHint label="ขายออก: " tn={navFrom} amount={amount} units={units} onUnits={(u) => setUnits(u)} />
+          <NavHint label="ได้รับ: " tn={navTo} amount={amountToSave} units={unitsIn} onUnits={(u) => setUnitsIn(u)} />
         </>
       ) : (
         <NavHint
