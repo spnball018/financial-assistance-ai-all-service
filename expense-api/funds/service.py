@@ -46,8 +46,7 @@ class Conflict(Exception):
 
 
 def _investment_account(conn, uid: int, account_id: int) -> dict:
-    a = conn.execute(text("SELECT id, name, type, institution, is_active FROM ledger.accounts "
-                          "WHERE id = :a AND user_id = :uid"),
+    a = conn.execute(text("SELECT id, name, type, is_active FROM ledger.accounts WHERE id = :a AND user_id = :uid"),
                      {"a": account_id, "uid": uid}).first()
     if a is None:
         raise Invalid(f"account {account_id} does not exist")
@@ -363,10 +362,9 @@ def _insert(conn, uid: int, *, fund_id: int, side: str, trade_date: date, units:
 def add_switch(conn, uid: int, *, from_fund_id: int, to_fund_id: int, trade_date: date, amount: Decimal,
                units_out: Decimal, units_in: Decimal, nav_out: Optional[Decimal] = None,
                nav_in: Optional[Decimal] = None, note: Optional[str] = None) -> dict:
-    """Switch `amount` from one fund to another: a sell and a buy. In the same account no money moves.
-    Between two fund accounts of the same institution (e.g. one account per fund at BBL) a transfer of
-    `amount` from the one account to the other is created with the sell, so each account's net deposits
-    stay right; it is deleted with the switch."""
+    """Switch `amount` from one fund to any other: a sell and a buy. When the funds are in different fund
+    accounts, a transfer of `amount` between the two accounts is created with the sell so each account's
+    net deposits stay right; it is deleted with the switch."""
     if amount <= 0 or units_out <= 0 or units_in <= 0:
         raise Invalid("amount and units must be positive")
     src, dst = get_fund(conn, uid, from_fund_id), get_fund(conn, uid, to_fund_id)
@@ -375,9 +373,6 @@ def add_switch(conn, uid: int, *, from_fund_id: int, to_fund_id: int, trade_date
     transfer_id = None
     if src["account_id"] != dst["account_id"]:
         a, b = _investment_account(conn, uid, src["account_id"]), _investment_account(conn, uid, dst["account_id"])
-        if not same_institution(a["institution"], b["institution"]):
-            raise Invalid("a switch stays within one institution: give both fund accounts the same institution, "
-                          "or record a sell and a buy")
         at = datetime.combine(trade_date, time(0, 0), tzinfo=BANGKOK)
         transfer_id = txns.create_manual(conn, uid, account_id=a["id"], amount=amount, occurred_at=at, has_time=False,
                                          kind="transfer", transfer_account_id=b["id"],
@@ -388,11 +383,6 @@ def add_switch(conn, uid: int, *, from_fund_id: int, to_fund_id: int, trade_date
                     nav=nav_in, funding="switch", switched_from=out_id, note=note)
     _check_positions(conn, uid, {src["id"]})
     return {"sell": get_trade(conn, uid, out_id), "buy": get_trade(conn, uid, in_id)}
-
-
-def same_institution(a: Optional[str], b: Optional[str]) -> bool:
-    """Both set and equal, ignoring case and spaces at the ends."""
-    return bool(a and b and a.strip() and a.strip().casefold() == b.strip().casefold())
 
 
 def get_trade(conn, uid: int, trade_id: int) -> dict:

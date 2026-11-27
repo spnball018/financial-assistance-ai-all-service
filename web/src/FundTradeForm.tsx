@@ -91,9 +91,6 @@ export interface Prefill {
 }
 
 const NEW = "new";
-/** Both set and equal, ignoring case and spaces at the ends (as the server compares them). */
-const sameInstitution = (a: string | null, b: string | null) =>
-  !!a?.trim() && !!b?.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
 const digits = (v: string) => v.replace(/[^\d.]/g, "");
 
 /** Buy, sell, switch, or units already held, in one form: the fund account (or a new one), the fund by its code
@@ -143,12 +140,10 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
   const others = accounts.filter((a) => a.is_active && a.type !== "investment");
   const transfers = unlinked.filter((u) => (side === "sell" ? u.amount < 0 : u.amount > 0));
   const navFrom = useTradeNav(byCode ? code : (fund?.code ?? ""), date);
-  // switch into: a fund of the same account, or of another fund account at the same institution
-  // (e.g. one account per fund at BBL; the transfer between the two accounts is recorded with the switch)
+  // switch into any other fund, grouped by fund account (between two accounts the server records the transfer)
   const srcPort = fundId === "" ? undefined : ports.find((p) => p.funds.some((f) => f.id === fundId));
   const toPorts = srcPort
     ? ports
-        .filter((p) => p.account_id === srcPort.account_id || sameInstitution(p.institution, srcPort.institution))
         .map((p) => ({ ...p, funds: p.funds.filter((f) => f.is_active && f.id !== fundId) }))
         .filter((p) => p.funds.length > 0)
     : [];
@@ -457,7 +452,7 @@ export function FundTradeForm({ ports, accounts, accountId, prefill, onSaved }: 
           {
             buy: "เงินซื้อเป็นการโอนจากบัญชีของคุณเข้าบัญชีกองทุน (ไม่นับเป็นรายจ่าย) ถ้าการโอนนี้มาจากอีเมลธนาคารแล้ว ให้เลือกจาก \"รายการโอนที่มีอยู่แล้ว\" จะได้ไม่บันทึกซ้ำ จำนวนหน่วยที่ได้จริงดูจากใบยืนยันการซื้อ (ค่าธรรมเนียมทำให้ต่างจากที่คำนวณได้)",
             sell: "เงินที่ขายได้โอนออกจากบัญชีกองทุนไปบัญชีที่เลือก กำไร/ขาดทุนคิดจากต้นทุนเฉลี่ย",
-            switch: "สับเปลี่ยนระหว่างกองทุนในบัญชีเดียวกัน หรือบัญชีกองทุนที่สถาบันเดียวกัน ถ้าคนละบัญชี ระบบบันทึกการโอนระหว่างสองบัญชีให้",
+            switch: "ย้ายเงินจากกองทุนหนึ่งไปอีกกองทุนหนึ่ง",
             held: "หน่วยที่ถืออยู่ก่อนเริ่มใช้ระบบ ไม่มีการโอนเงิน ถ้าไม่รู้ต้นทุนจริง ใส่จำนวนหน่วยแล้วกด \"ใช้ยอดนี้\" เพื่อใช้มูลค่าตาม NAV ของวันที่นั้นเป็นต้นทุน",
           }[side]
         }

@@ -189,8 +189,8 @@ class SwitchIn(BaseModel):
 @router.post("/funds/switches", status_code=201)
 def add_switch(body: SwitchIn, uid: int = Depends(current_user_id),
                source: Optional[NavSource] = Depends(get_nav_source)):
-    """Switch between two funds: a sell and a buy of the same amount. Within one account no money moves;
-    between fund accounts of the same institution a transfer between them is created with it.
+    """Switch from one fund to any other: a sell and a buy of the same amount. Between two fund accounts a
+    transfer between them is created with it.
     A new fund (to_fund_code) and the switch are saved together, or neither is."""
     if (body.to_fund_id is None) == (body.to_fund_code is None):
         raise HTTPException(status_code=422, detail="give to_fund_id or to_fund_code")

@@ -189,10 +189,6 @@ def test_switch_between_funds(api, db, port):
         ("buy", "KFSDIV", "switch", "K-USA-A(A)"), ("sell", "K-USA-A(A)", "switch", "KFSDIV"),
         ("buy", "K-USA-A(A)", "held_before", None)]
 
-    other = api.post("/accounts", json={"name": "TEST fund SCBAM", "type": "investment"}).json()["id"]
-    scb = api.post("/funds", json={"account_id": other, "code": "SCBS&P500"}).json()["id"]
-    assert api.post("/funds/switches", json={**body, "to_fund_id": scb}).status_code == 422   # another account
-
     # deleting either side deletes the whole switch
     assert api.delete(f"/funds/trades/{sw.json()['buy']['id']}").status_code == 204
     assert rows(db, "SELECT count(*) FROM ledger.fund_trades") == [(1,)]
@@ -362,10 +358,11 @@ def test_switch_into_a_fund_not_recorded_yet_by_its_code(api, db, port, nav):
     assert again["buy"]["fund_id"] == f["id"]
 
 
-def test_switch_between_fund_accounts_of_the_same_institution(api, db):
-    """One account per fund at the same bank: the switch moves the money between the two accounts."""
+def test_switch_between_fund_accounts(api, db):
+    """Funds in different fund accounts (one account per fund, or another institution): the switch moves
+    the money between the two accounts."""
     a = api.post("/accounts", json={"name": "TEST fund B-INNOTECHRMF", "type": "investment", "institution": "BBL"}).json()["id"]
-    b = api.post("/accounts", json={"name": "TEST fund BFRMF", "type": "investment", "institution": " bbl "}).json()["id"]
+    b = api.post("/accounts", json={"name": "TEST fund BFRMF", "type": "investment", "institution": "BBL"}).json()["id"]
     c = api.post("/accounts", json={"name": "TEST fund KAsset", "type": "investment", "institution": "KAsset"}).json()["id"]
     inno = api.post("/funds", json={"account_id": a, "code": "B-INNOTECHRMF"}).json()["id"]
     bf = api.post("/funds", json={"account_id": b, "code": "BFRMF"}).json()["id"]
@@ -373,7 +370,6 @@ def test_switch_between_fund_accounts_of_the_same_institution(api, db):
     buy(api, inno, "1000", "100", day="2026-09-01", counter_account_id=BANK)
     body = {"from_fund_id": inno, "to_fund_id": bf, "trade_date": "2026-10-10", "amount": "600",
             "units_out": "50", "units_in": "60"}
-    assert api.post("/funds/switches", json={**body, "to_fund_id": k}).status_code == 422   # another institution
     sw = api.post("/funds/switches", json=body)
     assert sw.status_code == 201, sw.text
     assert sw.json()["sell"]["transaction_id"] is not None
@@ -389,3 +385,8 @@ def test_switch_between_fund_accounts_of_the_same_institution(api, db):
     assert api.delete(f"/funds/trades/{sw.json()['buy']['id']}").status_code == 204
     accts = {p["account_id"]: p for p in api.get("/funds/portfolio").json()}
     assert (accts[a]["net_deposits"], accts[b]["net_deposits"]) == (1000, 0)
+
+    # another institution works the same way
+    assert api.post("/funds/switches", json={**body, "to_fund_id": k}).status_code == 201
+    accts = {p["account_id"]: p for p in api.get("/funds/portfolio").json()}
+    assert (accts[a]["net_deposits"], accts[c]["net_deposits"]) == (400, 600)
