@@ -119,6 +119,7 @@ export function WalletImportPanel({ accounts, onClose, onSaved }: {
   const [shots, setShots] = useState<Shot[]>([]);
   const [now, setNow] = useState(Date.now());
   const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -204,6 +205,7 @@ export function WalletImportPanel({ accounts, onClose, onSaved }: {
     }));
     setShots((cur) => [...cur, ...added]);
     if (input.current) input.current.value = "";
+    if (camera.current) camera.current.value = "";
     const one = async (f: File, key: string) => {
       try {
         patch(key, { phase: "shrinking", phaseAt: Date.now() });
@@ -289,8 +291,19 @@ export function WalletImportPanel({ accounts, onClose, onSaved }: {
               </select>
             </label>
             <button className="primary" onClick={() => input.current?.click()} disabled={accountId === null}>
-              เลือกรูป
+              อัปโหลดรูป
             </button>
+            <button onClick={() => camera.current?.click()} disabled={accountId === null}>
+              ถ่ายรูป
+            </button>
+            <input
+              ref={camera}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+              capture="environment"
+              hidden
+              onChange={(e) => onFiles(e.target.files)}
+            />
             <input
               ref={input}
               type="file"

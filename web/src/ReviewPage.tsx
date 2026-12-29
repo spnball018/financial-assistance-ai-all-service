@@ -49,6 +49,8 @@ export function ReviewPage({ categories, accounts }: { categories: Category[]; a
   const [receiptFor, setReceiptFor] = useState<{ txn: Txn; receipt: Receipt } | null>(null);
   const [uploading, setUploading] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // the same upload, but phones open the camera straight away
+  const cameraInput = useRef<HTMLInputElement>(null);
   const uploadTarget = useRef<Txn | null>(null);
 
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -152,7 +154,7 @@ export function ReviewPage({ categories, accounts }: { categories: Category[]; a
     }
   };
 
-  const pickReceipt = async (t: Txn) => {
+  const pickReceipt = async (t: Txn, camera = false) => {
     // a receipt already read for this payment: open it instead of uploading again
     if (t.receipts > 0) {
       try {
@@ -167,7 +169,7 @@ export function ReviewPage({ categories, accounts }: { categories: Category[]; a
       }
     }
     uploadTarget.current = t;
-    fileInput.current?.click();
+    (camera ? cameraInput : fileInput).current?.click();
   };
 
   const onFile = async (file: File | undefined) => {
@@ -183,6 +185,7 @@ export function ReviewPage({ categories, accounts }: { categories: Category[]; a
     } finally {
       setUploading(null);
       if (fileInput.current) fileInput.current.value = "";
+      if (cameraInput.current) cameraInput.current.value = "";
     }
   };
 
@@ -292,9 +295,22 @@ export function ReviewPage({ categories, accounts }: { categories: Category[]; a
               </button>
             )}
             {depth === 0 && t.status === "pending" && t.kind === "expense" && isLeaf && (
-              <button className="link" onClick={() => pickReceipt(t)} disabled={uploading === t.id}>
-                {uploading === t.id ? "กำลังอ่าน…" : t.receipts > 0 ? "ใบเสร็จ" : "แนบใบเสร็จ"}
-              </button>
+              uploading === t.id ? (
+                <span className="muted small">กำลังอ่าน…</span>
+              ) : t.receipts > 0 ? (
+                <button className="link" onClick={() => pickReceipt(t)}>
+                  ใบเสร็จ
+                </button>
+              ) : (
+                <>
+                  <button className="link" onClick={() => pickReceipt(t)} title="เลือกรูปใบเสร็จที่มีอยู่">
+                    อัปโหลดใบเสร็จ
+                  </button>
+                  <button className="link" onClick={() => pickReceipt(t, true)} title="เปิดกล้องถ่ายใบเสร็จ">
+                    ถ่ายรูปใบเสร็จ
+                  </button>
+                </>
+              )
             )}
             {depth === 0 && t.status === "pending" && t.children.some((c) => c.node_type === "order") && (
               <button className="link" onClick={() => unlinkOrders(t)}>
@@ -338,6 +354,14 @@ export function ReviewPage({ categories, accounts }: { categories: Category[]; a
         ref={fileInput}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+        hidden
+        onChange={(e) => onFile(e.target.files?.[0])}
+      />
+      <input
+        ref={cameraInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+        capture="environment"
         hidden
         onChange={(e) => onFile(e.target.files?.[0])}
       />
