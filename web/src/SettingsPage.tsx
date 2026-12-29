@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { ApiTokensSection, GmailSection, McpConnectionsSection, UsersSection } from "./AccessSettings";
 import { EmailSourcesSection, KtcPasswordSection, RulesSection } from "./SettingsExtras";
+import { BackupSection } from "./BackupSection";
 import { CategoriesSection } from "./CategoriesSection";
 import type { Category, Me } from "./types";
 import type { Account, AccountInput, AccountType } from "./types";
@@ -82,7 +83,7 @@ function AccountRow({ account, onSaved }: { account: Account; onSaved: (a: Accou
   );
 }
 
-type Tab = "accounts" | "email" | "categories" | "rules" | "access";
+type Tab = "accounts" | "email" | "categories" | "rules" | "access" | "backup";
 
 const TAB_LABEL: Record<Tab, string> = {
   accounts: "บัญชี",
@@ -90,6 +91,7 @@ const TAB_LABEL: Record<Tab, string> = {
   categories: "หมวดหมู่",
   rules: "กฎหมวดหมู่",
   access: "การเข้าถึง",
+  backup: "Backup",
 };
 
 /** "#settings/email" -> "email"; anything else -> the first tab. */
@@ -104,8 +106,9 @@ export function SettingsPage({ me, categories, onCategoriesChanged }: {
   onCategoriesChanged: () => Promise<void> | void;
 }) {
   // API tokens and users can only be managed from a signed-in browser session
-  const tabs: Tab[] =
-    me.via === "session" ? ["accounts", "email", "categories", "rules", "access"] : ["accounts", "email", "categories", "rules"];
+  const tabs: Tab[] = ["accounts", "email", "categories", "rules"];
+  if (me.via === "session") tabs.push("access");
+  if (me.via === "session" && me.role === "admin") tabs.push("backup");
   const [tab, setTab] = useState<Tab>(() => tabFromHash(tabs));
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [draft, setDraft] = useState<AccountInput>(EMPTY);
@@ -243,6 +246,7 @@ export function SettingsPage({ me, categories, onCategoriesChanged }: {
         <CategoriesSection categories={categories} canEdit={me.role === "admin" && me.via === "session"} onChanged={onCategoriesChanged} />
       )}
       {tab === "rules" && <RulesSection />}
+      {tab === "backup" && <BackupSection />}
       {tab === "access" && (
         <>
           <McpConnectionsSection />

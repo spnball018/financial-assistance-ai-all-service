@@ -1,3 +1,4 @@
+import type { BackupStatus } from "./types";
 import type { Account, AccountInput, AccountLedger, FundAccount, FundPosition, FundSwitchInput, FundTrade, FundTradeInput, FundValueHistory, NavRefresh, NavSync, TradeNav, UnlinkedTransfer, ApiToken, McpConnection, Balance, Category, CreatedApiToken, EmailSource, GmailStatus, Me, MerchantRule, User, Receipt, TransferMatch, ConfirmResult, Status, Summary, SyncResult, Txn, TxnDetails, ReportExpense, ReportIncome, WalletApplyResult, WalletEntry, WalletScreenshot } from "./types";
 
 export class ApiError extends Error {
@@ -56,6 +57,7 @@ export const api = {
   updateUser: (id: number, body: Partial<Pick<User, "role" | "is_active">>) =>
     call<User>(`/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   categories: () => call<Category[]>("/categories"),
+  backupStatus: () => call<BackupStatus>("/backup-status"),
   createCategory: (body: { parent_id: number | null; name_th: string; name_en: string | null; kind: string }) =>
     call<Category>("/categories", { method: "POST", body: JSON.stringify(body) }),
   updateCategory: (id: number, body: { name_th?: string; sort_order?: number }) =>

@@ -146,6 +146,19 @@ Errors: `404` · `409` ชื่อซ้ำ · `422`
 ]
 ```
 
+#### ✅ `GET /backup-status` (admin เท่านั้น)
+สถานะ backup จากไฟล์ที่ `db-backup` เขียนไว้ใน `./data/backups/status/` (expense-api mount โฟลเดอร์แบบอ่านอย่างเดียวที่ `BACKUPS_DIR`)
+
+```json
+{"available": true,
+ "targets": [{"name": "local", "where": "data/backups", "last_ok": {"at": "2026-12-28T17:00:00+00:00", "detail": "financial-20261229-0000.dump"}, "last_error": null},
+             {"name": "ftp1", "where": "ftp://nas/pfa/", "last_ok": null, "last_error": {"at": "...", "detail": "curl: (67) Access denied"}}],
+ "dumps": 14, "latest_dump": {"name": "financial-20261229-0000.dump", "at": "...", "size": 1048576},
+ "latest_manual": {"name": "manual-20261201-1000", "at": "...", "size": 4096}}
+```
+- `targets`: `local` เสมอ, `ftp1`/`ftp2` เฉพาะที่ตั้ง `BACKUP_FTP_URL` / `BACKUP_FTP2_URL` ไว้ · `where` ไม่มีรหัสผ่าน · `last_error` มีเฉพาะเมื่อใหม่กว่า `last_ok`
+- `available: false`: expense-api มองไม่เห็นโฟลเดอร์ (ไม่ได้ mount)
+
 #### ✅ `POST /categories` → 201 · `PATCH /categories/{id}` · `DELETE /categories/{id}` → 204 (admin เท่านั้น, `403` ถ้าไม่ใช่)
 หมวดใช้ร่วมกันทุกผู้ใช้ (หน้าเว็บ: ตั้งค่า → หมวดหมู่)
 - `POST` `{"parent_id": 1 | null, "name_th": "สัตว์เลี้ยง", "name_en": "Pets" | null, "kind": "expense" | "income"}`: `name_en` ว่างใช้ `name_th` · หมวดย่อยใช้ `kind` ของหมวดแม่ · มีสองชั้น: `parent_id` ต้องเป็นหมวดหลัก (`422`) · ต่อท้ายพี่น้อง (`sort_order`) · ชื่อซ้ำในหมวดแม่เดียวกัน `409` · หมวดแม่ที่มีรายการหรือกฎใช้อยู่ เพิ่มหมวดย่อยไม่ได้ (`409`) เพราะรายการต้องอยู่ที่หมวดล่างสุด

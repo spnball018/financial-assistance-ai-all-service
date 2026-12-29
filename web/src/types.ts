@@ -122,6 +122,29 @@ export interface Category {
   sort_order: number;
 }
 
+export interface BackupMark {
+  at: string;
+  detail: string;
+}
+
+export interface BackupTarget {
+  /** local | ftp1 | ftp2 */
+  name: string;
+  /** the FTP URL without a password */
+  where: string | null;
+  last_ok: BackupMark | null;
+  /** only when newer than last_ok */
+  last_error: BackupMark | null;
+}
+
+export interface BackupStatus {
+  available: boolean;
+  targets: BackupTarget[];
+  dumps: number;
+  latest_dump: { name: string; at: string; size: number } | null;
+  latest_manual: { name: string; at: string; size: number } | null;
+}
+
 export type AccountType = "bank" | "credit_card" | "ewallet" | "cash" | "investment";
 
 export interface Account {
