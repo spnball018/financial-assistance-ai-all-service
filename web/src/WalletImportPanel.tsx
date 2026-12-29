@@ -112,7 +112,7 @@ export function WalletImportPanel({ accounts, onClose, onSaved }: {
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const wallets = accounts.filter((a) => (a.type === "ewallet" || a.type === "credit_card") && a.is_active);
+  const wallets = accounts.filter((a) => (a.type === "ewallet" || a.type === "credit_card" || a.type === "bank") && a.is_active);
   const [accountId, setAccountId] = useState<number | null>(
     (wallets.find((a) => /true ?money/i.test(a.institution ?? a.name)) ?? wallets[0])?.id ?? null,
   );
@@ -265,7 +265,7 @@ export function WalletImportPanel({ accounts, onClose, onSaved }: {
       <div className="panel wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="panel-head">
           <div>
-            <div className="merchant">นำเข้ารายการจากรูปหน้าจอแอป (wallet / บัตรเครดิต)</div>
+            <div className="merchant">นำเข้ารายการจากรูปหน้าจอแอป (wallet / บัตรเครดิต / ธนาคาร)</div>
             <div className="muted small">
               ถ่ายรูปหน้าประวัติรายการในแอป ให้แต่ละรูปซ้อนกันเล็กน้อย รายการเดิมจะไม่ถูกบันทึกซ้ำ ·
               การเติมเงินหรือชำระบัตรจะจับคู่กับรายการธนาคารแล้วเปลี่ยนเป็นการโอนเข้าบัญชีนี้
@@ -277,7 +277,7 @@ export function WalletImportPanel({ accounts, onClose, onSaved }: {
           </button>
         </div>
         {wallets.length === 0 ? (
-          <p className="muted">ยังไม่มีบัญชีประเภท e-wallet หรือบัตรเครดิต เพิ่มได้ในหน้าตั้งค่า</p>
+          <p className="muted">ยังไม่มีบัญชีประเภท e-wallet บัตรเครดิต หรือธนาคาร เพิ่มได้ในหน้าตั้งค่า</p>
         ) : (
           <div className="toolbar">
             <label className="small">

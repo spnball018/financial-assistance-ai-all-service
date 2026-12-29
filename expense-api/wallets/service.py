@@ -1,6 +1,8 @@
-"""E-wallet or credit card history from app screenshots (TrueMoney, a Bangkok Bank card, ...), handled
-like a card statement: the wallet/card is an account with its own rows, and money moved into it from the
-bank (a top-up, or paying the card) is a transfer, not spending.
+"""E-wallet, credit card or bank account history from app screenshots (TrueMoney, a Bangkok Bank card, an SCB
+account whose bank sends no usable email, ...), handled like a card statement: the wallet/card/account has
+its own rows, and money moved into a wallet or card from the bank (a top-up, or paying the card) is a
+transfer, not spending. A bank account has no top-ups: every row is recorded, and the user marks transfers
+between their own accounts while reviewing.
 
 upload -> read (vision model proposes entries, in the background: start_read queues it, ocr_progress tells
 the page where it is) -> apply (the user may edit the entries first):
@@ -34,7 +36,7 @@ KIND_LABEL = {"payment": "จ่ายเงิน", "transfer_out": "โอน�
               "cashback": "เงินคืน", "other": "อื่นๆ", "top_up": "เติมเงิน"}
 # how the bank names the wallet or card issuer when it is paid; others fall back to their institution/name
 TOPUP_PAYEE = {"truemoney": r"true ?money", "bangkokbank": r"bangkok ?bank|ธนาคารกรุงเทพ|bualuang|บัวหลวง"}
-ACCOUNT_TYPES = {"ewallet": "e-wallet", "credit_card": "credit card"}
+ACCOUNT_TYPES = {"ewallet": "e-wallet", "credit_card": "credit card", "bank": "bank account"}
 # a reading whose progress has not moved for this long is taken as dead (the server restarted, ...): it shows
 # as failed ("Stalled") and can be read again. One model call times out after 60 s, retries wait at most 12 s.
 STALL = timedelta(minutes=3)
@@ -59,7 +61,7 @@ def _wallet(conn, uid: int, account_id: int):
     if a is None:
         raise NotFound(account_id)
     if a.type not in ACCOUNT_TYPES:
-        raise Invalid("screenshots are for e-wallet and credit card accounts")
+        raise Invalid("screenshots are for e-wallet, credit card and bank accounts")
     return a
 
 
@@ -225,7 +227,7 @@ def apply(conn, uid: int, shot_id: int, entries: Optional[list[dict]] = None) ->
         if amount <= 0:
             raise Invalid(f"entry {n + 1}: amount must be positive")
         when = _when(e.occurred_at)
-        if e.kind == "top_up" and e.direction == "in":
+        if e.kind == "top_up" and e.direction == "in" and wallet.type != "bank":
             status, bank_id = _match_top_up(conn, uid, wallet, amount, when)
             out["top_ups"].append({"occurred_at": when, "amount": amount, "status": status, "transaction_id": bank_id})
             continue

@@ -55,6 +55,8 @@ screen, top to bottom, one entry each.
   payment (shop, bill, app store, subscription, card purchase), transfer_out (sent to a person),
   transfer_in (received from a person), refund, cashback, or other.
   For a credit card, purchases are "out" even when the app shows them without a minus sign.
+  For a bank account never use top_up: money received is transfer_in (or refund / other), money sent is
+  payment or transfer_out.
 - uncertain: true when glare, reflection or the screen edge hides any digit of the amount or time; give
   your best reading anyway.
 Skip a row that is cut off by the top or bottom edge of the screen so that its title or its amount is not

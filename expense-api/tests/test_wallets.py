@@ -51,6 +51,25 @@ def bank_row(db, merchant, amount, when, *, status="pending", src="none", key=No
              "st": status, "s": src}).scalar()
 
 
+@pytest.fixture
+def new_account(db):
+    """Adds accounts of user 1 for one test, and removes them and their rows afterwards."""
+    made = []
+
+    def add(name, type_, institution=None):
+        with db.begin() as conn:
+            made.append(conn.execute(text(
+                "INSERT INTO ledger.accounts (user_id, name, type, institution) VALUES (1, :n, :t, :i) RETURNING id"),
+                {"n": name, "t": type_, "i": institution}).scalar())
+        return made[-1]
+    yield add
+    with db.begin() as conn:
+        for a in made:
+            conn.execute(text("DELETE FROM ledger.transactions WHERE account_id = :a OR counter_account_id = :a"), {"a": a})
+            conn.execute(text("DELETE FROM ledger.wallet_screenshots WHERE account_id = :a"), {"a": a})
+            conn.execute(text("DELETE FROM ledger.accounts WHERE id = :a"), {"a": a})
+
+
 def rows(db, sql, **p):
     with db.connect() as conn:
         return conn.execute(text(sql), p).all()
@@ -123,8 +142,9 @@ def test_two_bank_rows_are_ambiguous(api, db):
     assert api.post(f"/wallet-screenshots/{shot['id']}/apply", json={}).json()["top_ups"][0]["status"] == "ambiguous"
 
 
-def test_only_ewallets_and_cards_duplicates_and_image(api, db):
-    assert upload(api, 1).status_code == 422          # a bank account
+def test_only_ewallets_cards_and_banks_duplicates_and_image(api, db, new_account):
+    fund = new_account("TEST wallets fund", "investment")
+    assert upload(api, fund).status_code == 422       # an investment account
     assert upload(api, acct(db, "บัตรเครดิต KTC"), PNG + b"card").status_code == 201
     assert upload(api, 999999).status_code == 404
     tm = acct(db, "TrueMoney")
@@ -226,3 +246,16 @@ def test_gemini_reader_retries_a_timeout_and_reports_it():
     assert calls == [5000, 5000]
     assert [(s, d.get("attempt"), d.get("reason")) for s, d in events] == [
         ("reading", 1, None), ("retry", 1, "timeout"), ("reading", 2, None)]
+
+
+def test_bank_account_screenshots_record_every_row(api, db, new_account):
+    """A bank whose emails cannot be read (SCB, ...): money in is income, even what reads as a top-up."""
+    bank = new_account("TEST wallets SCB", "bank", "SCB")
+    shot = upload(api, bank, PNG + b"scb").json()
+    assert shot["ocr_status"] == "done"
+    res = api.post(f"/wallet-screenshots/{shot['id']}/apply", json={}).json()
+    assert (res["new"], res["top_ups"]) == (3, [])
+    assert rows(db, """SELECT kind, amount, status FROM ledger.transactions
+                       WHERE source = 'wallet_screenshot' AND account_id = :a ORDER BY occurred_at""", a=bank) == [
+        ("income", Decimal("1200.00"), "pending"), ("expense", Decimal("89.00"), "pending"),
+        ("income", Decimal("5.00"), "pending")]
