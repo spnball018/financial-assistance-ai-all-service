@@ -179,16 +179,26 @@ services:
     environment:
       - PGPASSWORD=${POSTGRES_PASSWORD:-postgres}
       - KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+      # optional: also upload each dump to an FTP server (./.env), e.g. ftp://nas.local/pfa-backups/
+      - FTP_URL=${BACKUP_FTP_URL:-}
+      - FTP_USER=${BACKUP_FTP_USER:-}
+      - FTP_PASSWORD=${BACKUP_FTP_PASSWORD:-}
     volumes:
       - ./data/backups:/backups
     entrypoint:
       - sh
       - -c
       - |
+        if [ -n "$$FTP_URL" ]; then apk add --no-cache -q curl || echo "FTP upload off: cannot install curl"; fi
         while true; do
           f=/backups/financial-$$(date +%Y%m%d-%H%M).dump
           pg_dump -h postgres -U postgres -Fc financial > "$$f.tmp" && mv "$$f.tmp" "$$f" && echo "backup $$f" \
             || { rm -f "$$f.tmp"; echo "backup FAILED"; }
+          # --ssl: TLS when the server offers it (FTPS), plain FTP otherwise
+          if [ -n "$$FTP_URL" ] && [ -f "$$f" ] && command -v curl >/dev/null; then
+            curl -sS --fail --ssl --ftp-create-dirs --retry 3 -u "$$FTP_USER:$$FTP_PASSWORD" \
+              -T "$$f" "$${FTP_URL%/}/" && echo "uploaded $$f to FTP" || echo "FTP upload FAILED"
+          fi
           find /backups -name 'financial-*.dump' -mtime +$$KEEP_DAYS -delete
           sleep 86400
         done
