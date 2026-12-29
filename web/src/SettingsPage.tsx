@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { ApiTokensSection, GmailSection, McpConnectionsSection, UsersSection } from "./AccessSettings";
 import { EmailSourcesSection, KtcPasswordSection, RulesSection } from "./SettingsExtras";
-import type { Me } from "./types";
+import { CategoriesSection } from "./CategoriesSection";
+import type { Category, Me } from "./types";
 import type { Account, AccountInput, AccountType } from "./types";
 
 const TYPE_LABEL: Record<AccountType, string> = {
@@ -81,11 +82,12 @@ function AccountRow({ account, onSaved }: { account: Account; onSaved: (a: Accou
   );
 }
 
-type Tab = "accounts" | "email" | "rules" | "access";
+type Tab = "accounts" | "email" | "categories" | "rules" | "access";
 
 const TAB_LABEL: Record<Tab, string> = {
   accounts: "บัญชี",
   email: "อีเมลและบิล",
+  categories: "หมวดหมู่",
   rules: "กฎหมวดหมู่",
   access: "การเข้าถึง",
 };
@@ -96,9 +98,14 @@ function tabFromHash(tabs: Tab[]): Tab {
   return t && tabs.includes(t) ? t : tabs[0];
 }
 
-export function SettingsPage({ me }: { me: Me }) {
+export function SettingsPage({ me, categories, onCategoriesChanged }: {
+  me: Me;
+  categories: Category[];
+  onCategoriesChanged: () => Promise<void> | void;
+}) {
   // API tokens and users can only be managed from a signed-in browser session
-  const tabs: Tab[] = me.via === "session" ? ["accounts", "email", "rules", "access"] : ["accounts", "email", "rules"];
+  const tabs: Tab[] =
+    me.via === "session" ? ["accounts", "email", "categories", "rules", "access"] : ["accounts", "email", "categories", "rules"];
   const [tab, setTab] = useState<Tab>(() => tabFromHash(tabs));
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [draft, setDraft] = useState<AccountInput>(EMPTY);
@@ -231,6 +238,9 @@ export function SettingsPage({ me }: { me: Me }) {
           <EmailSourcesSection accounts={accounts} />
           <KtcPasswordSection />
         </>
+      )}
+      {tab === "categories" && (
+        <CategoriesSection categories={categories} canEdit={me.role === "admin" && me.via === "session"} onChanged={onCategoriesChanged} />
       )}
       {tab === "rules" && <RulesSection />}
       {tab === "access" && (

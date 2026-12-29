@@ -146,6 +146,12 @@ Errors: `404` · `409` ชื่อซ้ำ · `422`
 ]
 ```
 
+#### ✅ `POST /categories` → 201 · `PATCH /categories/{id}` · `DELETE /categories/{id}` → 204 (admin เท่านั้น, `403` ถ้าไม่ใช่)
+หมวดใช้ร่วมกันทุกผู้ใช้ (หน้าเว็บ: ตั้งค่า → หมวดหมู่)
+- `POST` `{"parent_id": 1 | null, "name_th": "สัตว์เลี้ยง", "name_en": "Pets" | null, "kind": "expense" | "income"}`: `name_en` ว่างใช้ `name_th` · หมวดย่อยใช้ `kind` ของหมวดแม่ · มีสองชั้น: `parent_id` ต้องเป็นหมวดหลัก (`422`) · ต่อท้ายพี่น้อง (`sort_order`) · ชื่อซ้ำในหมวดแม่เดียวกัน `409` · หมวดแม่ที่มีรายการหรือกฎใช้อยู่ เพิ่มหมวดย่อยไม่ได้ (`409`) เพราะรายการต้องอยู่ที่หมวดล่างสุด
+- `PATCH` `{"name_th"?, "sort_order"?}`: `name_en` แก้ไม่ได้ เพราะ migration และโค้ดหาหมวดจากชื่อนี้ (เช่น `Uncategorized`)
+- `DELETE`: เฉพาะหมวดที่ไม่มีหมวดย่อย รายการ หรือกฎใช้อยู่ (`409`) · ลบ `Uncategorized` ไม่ได้
+
 ### Gmail ของแต่ละคน (P7.3)
 
 เชื่อม Gmail ของผู้ใช้เอง สิทธิ์ `gmail.readonly` แบบ offline เก็บ refresh token เข้ารหัสด้วย `SECRET_KEY` ใน `ledger.gmail_connections` ไม่มี endpoint ไหนส่ง token กลับออกไป ตอน sync ระบบขอ access token อายุ 1 ชั่วโมง แล้วส่งให้ gmail-service ทาง header `Authorization`

@@ -15,8 +15,8 @@ from app import mcp_server
 from app.auth import current_user_id, require_user
 from app.db import get_engine
 from funds import scheduler as fund_scheduler
-from app.routers import (accounts, auth, categorize, funds, gmail, ktc, oauth, receipts, reconcile, rules, sync,
-                         transactions, users, wallets)
+from app.routers import (accounts, auth, categories, categorize, funds, gmail, ktc, oauth, receipts, reconcile, rules,
+                         sync, transactions, users, wallets)
 
 
 @asynccontextmanager
@@ -119,7 +119,8 @@ def update_email_source(source: str, body: EmailSourceUpdate, uid: int = Depends
     return dict(row._mapping)
 
 
-for r in (accounts, ktc, gmail, sync, categorize, transactions, rules, receipts, reconcile, users, wallets, funds):
+for r in (accounts, categories, ktc, gmail, sync, categorize, transactions, rules, receipts, reconcile, users, wallets,
+          funds):
     protected.include_router(r.router)
 app.include_router(protected)
 

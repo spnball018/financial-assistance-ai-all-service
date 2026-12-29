@@ -56,6 +56,11 @@ export const api = {
   updateUser: (id: number, body: Partial<Pick<User, "role" | "is_active">>) =>
     call<User>(`/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   categories: () => call<Category[]>("/categories"),
+  createCategory: (body: { parent_id: number | null; name_th: string; name_en: string | null; kind: string }) =>
+    call<Category>("/categories", { method: "POST", body: JSON.stringify(body) }),
+  updateCategory: (id: number, body: { name_th?: string; sort_order?: number }) =>
+    call<Category>(`/categories/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteCategory: (id: number) => noContent(`/categories/${id}`, { method: "DELETE" }),
   accounts: () => call<Account[]>("/accounts"),
   deleteTransaction: (id: number) => noContent(`/transactions/${id}`, { method: "DELETE" }),
   balances: () => call<Balance[]>("/accounts/balances"),

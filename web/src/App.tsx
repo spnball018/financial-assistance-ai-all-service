@@ -43,8 +43,10 @@ function SignedIn({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadCategories = () =>
     api.categories().then(setCategories, (e: Error) => setError(`ต่อ expense-api ไม่ได้: ${e.message}`));
+  useEffect(() => {
+    loadCategories();
   }, []);
   // reload on every page switch so accounts edited in Settings show up in the review dropdown
   useEffect(() => {
@@ -108,7 +110,7 @@ function SignedIn({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         {page === "summary" && <SummaryPage />}
         {page === "balances" && <BalancesPage />}
         {page === "funds" && <FundsPage accounts={accounts} />}
-        {page === "settings" && <SettingsPage me={me} />}
+        {page === "settings" && <SettingsPage me={me} categories={categories} onCategoriesChanged={loadCategories} />}
       </main>
     </div>
   );
