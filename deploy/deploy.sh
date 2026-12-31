@@ -28,21 +28,25 @@ echo "using: ${SUDO:+$SUDO }$COMPOSE ($($SUDO $COMPOSE version --short 2>/dev/nu
 
 # Every container of the project running, and healthy where it has a healthcheck. docker-compose v1
 # has no `up --wait`, so this polls `docker inspect` (works with both).
+# Prints what it is still waiting for whenever that changes; on timeout leaves the service names of
+# the containers that are not ready in $not_ready.
+not_ready=""
 wait_healthy() {
-  local deadline=$((SECONDS + 300)) ids state bad
+  local deadline=$((SECONDS + 300)) ids name svc status health bad last=""
   while :; do
     ids=$(compose ps -q)
-    bad=""
-    if [ -z "$ids" ]; then bad="no containers"; else
-      while read -r state; do
-        case "$state" in
-          *" running" | *" running healthy") ;;
-          *) bad="$bad\n  $state" ;;
-        esac
-      done < <($SUDO docker inspect --format '{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $ids)
+    bad="" not_ready=""
+    if [ -z "$ids" ]; then bad="  no containers"; else
+      while read -r name svc status health; do
+        [ "$status" = running ] && { [ -z "$health" ] || [ "$health" = healthy ]; } && continue
+        bad="$bad  ${name#/}: $status${health:+ ($health)}"$'\n'
+        not_ready="$not_ready $svc"
+      done < <($SUDO docker inspect --format \
+        '{{.Name}} {{index .Config.Labels "com.docker.compose.service"}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $ids)
     fi
     [ -z "$bad" ] && return 0
-    if [ $SECONDS -ge $deadline ]; then echo -e "not ready after 5 minutes:$bad" >&2; return 1; fi
+    if [ "$bad" != "$last" ]; then echo "  waiting ($((SECONDS - deadline + 300))s):"; printf '%s' "$bad"; last=$bad; fi
+    if [ $SECONDS -ge $deadline ]; then echo "not ready after 5 minutes:" >&2; printf '%s' "$bad" >&2; return 1; fi
     sleep 5
   done
 }
@@ -83,7 +87,10 @@ echo "waiting for the services to be healthy..."
 if ! wait_healthy; then
   echo "some services did not become healthy; recent logs:" >&2
   compose ps >&2
-  compose logs --tail 50 expense-api >&2
+  for svc in $(printf '%s\n' $not_ready | sort -u); do
+    echo "--- logs: $svc ---" >&2
+    compose logs --tail 50 "$svc" >&2
+  done
   exit 1
 fi
 
