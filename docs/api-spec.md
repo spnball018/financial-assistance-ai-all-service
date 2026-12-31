@@ -156,7 +156,7 @@ Errors: `404` · `409` ชื่อซ้ำ · `422`
  "dumps": 14, "latest_dump": {"name": "financial-20261229-0000.dump", "at": "...", "size": 1048576},
  "latest_manual": {"name": "manual-20261201-1000", "at": "...", "size": 4096}}
 ```
-- `targets`: `local` เสมอ, `ftp1`/`ftp2` เฉพาะที่ตั้ง `BACKUP_FTP_URL` / `BACKUP_FTP2_URL` ไว้ · `where` ไม่มีรหัสผ่าน · `last_error` มีเฉพาะเมื่อใหม่กว่า `last_ok`
+- `targets`: `local` เสมอ, `ftp1` เมื่อตั้ง `BACKUP_FTP_URL` (`where` ไม่มีรหัสผ่าน), `copy` เมื่อตั้ง `BACKUP_COPY_DIR` (`where` = โฟลเดอร์) · `last_error` มีเฉพาะเมื่อใหม่กว่า `last_ok`
 - `available: false`: expense-api มองไม่เห็นโฟลเดอร์ (ไม่ได้ mount)
 
 #### ✅ `POST /categories` → 201 · `PATCH /categories/{id}` · `DELETE /categories/{id}` → 204 (admin เท่านั้น, `403` ถ้าไม่ใช่)

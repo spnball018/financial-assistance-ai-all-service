@@ -128,7 +128,7 @@ export interface BackupMark {
 }
 
 export interface BackupTarget {
-  /** local | ftp1 | ftp2 */
+  /** local | ftp1 | copy */
   name: string;
   /** the FTP URL without a password */
   where: string | null;

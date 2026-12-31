@@ -1,8 +1,8 @@
 """When the database was last backed up, for the settings page (admins only).
 
 db-backup (docker-compose.yml) writes /backups/status/<target>.ok and .error, each "<UTC time> <detail>",
-after every run: target "local" for the dump in ./data/backups, "ftp1" / "ftp2" for the uploads, whose
-ftpN.target file holds the URL without a password. scripts/backup.sh writes manual-<time>/ folders.
+after every run: target "local" for the dump in ./data/backups, "ftp1" for the FTP upload (ftp1.target
+holds the URL without a password) and "copy" for the copy to another disk (copy.target holds the folder). scripts/backup.sh writes manual-<time>/ folders.
 expense-api mounts the folder read-only (BACKUPS_DIR)."""
 import os
 from datetime import datetime, timezone
@@ -51,10 +51,10 @@ def backup_status(admin: Principal = Depends(require_admin)):
         return {"available": False, "targets": [], "dumps": 0, "latest_dump": None, "latest_manual": None}
     status = root / "status"
     targets = [_target(status, "local", "data/backups")]
-    for n in (1, 2):
-        where = status / f"ftp{n}.target"
+    for name in ("ftp1", "copy"):
+        where = status / f"{name}.target"
         if where.is_file():
-            targets.append(_target(status, f"ftp{n}", where.read_text(encoding="utf-8", errors="replace").strip()[:300]))
+            targets.append(_target(status, name, where.read_text(encoding="utf-8", errors="replace").strip()[:300]))
     dumps = sorted(root.glob("financial-*.dump"), key=lambda p: p.stat().st_mtime)
     manual = sorted((p for p in root.glob("manual-*") if p.is_dir()), key=lambda p: p.stat().st_mtime)
 

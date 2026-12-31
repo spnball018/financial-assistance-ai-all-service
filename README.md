@@ -116,9 +116,11 @@ Later updates: `deploy/deploy.sh` (or `deploy/deploy.sh public` behind Caddy) ch
 are not in git, pulls `main` and the submodules, rebuilds, and waits until every service is healthy.
 
 `db-backup` writes a `pg_dump -Fc` to `./data/backups` every 24 hours and keeps 14 days
-(`BACKUP_KEEP_DAYS`). Set `BACKUP_FTP_URL`, `BACKUP_FTP_USER`, `BACKUP_FTP_PASSWORD` (and `BACKUP_FTP2_*` for a
-second server) in `./.env` to also upload each dump to FTP (FTPS when the server offers it; old files there
-are not deleted). Settings > Backup (admins) shows when each last succeeded or failed. Restore with
+(`BACKUP_KEEP_DAYS`). In `./.env`, `BACKUP_FTP_URL`, `BACKUP_FTP_USER`, `BACKUP_FTP_PASSWORD` also upload each
+dump to FTP (FTPS when the server offers it; old files there are not deleted), and `BACKUP_COPY_DIR` (a
+folder on another disk, e.g. a backup HDD) also gets a copy, kept `BACKUP_COPY_KEEP_DAYS` days (90). A copy
+is refused while that folder is on the same disk as `data/backups` (the HDD not mounted). Settings > Backup
+(admins) shows when each last succeeded or failed. Restore with
 `pg_restore -h localhost -U postgres -d financial --clean <file>`.
 
 Cloudflare closes a request after 100 seconds, so a long first sync shows an error in the browser

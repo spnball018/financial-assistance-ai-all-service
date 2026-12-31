@@ -15,7 +15,7 @@ const ago = (iso: string) => {
 const fmtSize = (b: number) => (b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
 
 function label(t: BackupTarget) {
-  return t.name === "local" ? "ในเครื่อง (data/backups)" : `FTP ${t.name.slice(3)}`;
+  return { local: "ในเครื่อง (data/backups)", ftp1: "FTP", copy: "HDD backup" }[t.name] ?? t.name;
 }
 
 /** Settings > Backup (admins): when the nightly backup and each FTP upload last succeeded. */
@@ -30,9 +30,9 @@ export function BackupSection() {
     <section className="settings-section">
       <h2>Backup</h2>
       <p className="muted small">
-        ระบบ backup ฐานข้อมูลทุก 24 ชั่วโมง (เฉพาะ server ที่รันด้วย profile tunnel หรือ public) และส่งขึ้น FTP ได้ 2 ที่ ตั้งค่าใน{" "}
-        <code>./.env</code>: <code>BACKUP_FTP_URL</code>, <code>BACKUP_FTP_USER</code>, <code>BACKUP_FTP_PASSWORD</code> และ{" "}
-        <code>BACKUP_FTP2_*</code> แล้วรัน <code>deploy/deploy.sh</code> · รูปใบเสร็จไม่รวมใน backup อัตโนมัติ ใช้{" "}
+        ระบบ backup ฐานข้อมูลทุก 24 ชั่วโมง (เฉพาะ server ที่รันด้วย profile tunnel หรือ public) ส่งขึ้น FTP และคัดลอกไป HDD อีกลูกได้
+        ตั้งค่าใน <code>./.env</code>: <code>BACKUP_FTP_URL</code>, <code>BACKUP_FTP_USER</code>, <code>BACKUP_FTP_PASSWORD</code>,{" "}
+        <code>BACKUP_COPY_DIR</code> แล้วรัน <code>deploy/deploy.sh</code> · รูปใบเสร็จไม่รวมใน backup อัตโนมัติ ใช้{" "}
         <code>scripts/backup.sh</code>
       </p>
       {error && <div className="message error">{error}</div>}

@@ -181,15 +181,17 @@ services:
     environment:
       - PGPASSWORD=${POSTGRES_PASSWORD:-postgres}
       - KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
-      # optional: also upload each dump to up to two FTP servers (./.env), e.g. ftp://nas.local/pfa-backups/
+      # optional (./.env): also upload each dump to an FTP server, e.g. ftp://nas.local/pfa-backups/
       - FTP1_URL=${BACKUP_FTP_URL:-}
       - FTP1_USER=${BACKUP_FTP_USER:-}
       - FTP1_PASSWORD=${BACKUP_FTP_PASSWORD:-}
-      - FTP2_URL=${BACKUP_FTP2_URL:-}
-      - FTP2_USER=${BACKUP_FTP2_USER:-}
-      - FTP2_PASSWORD=${BACKUP_FTP2_PASSWORD:-}
+      # optional (./.env): also copy each dump to a folder on another disk, e.g. /mnt/backup-hdd/pfa
+      - COPY_DIR=${BACKUP_COPY_DIR:-}
+      - COPY_KEEP_DAYS=${BACKUP_COPY_KEEP_DAYS:-90}
     volumes:
       - ./data/backups:/backups
+      # BACKUP_COPY_DIR, or (unset, nothing is copied) the backups folder again
+      - ${BACKUP_COPY_DIR:-./data/backups}:/copy
     entrypoint:
       - sh
       - -c
@@ -197,16 +199,18 @@ services:
         # /backups/status/<target>.ok|.error: "<UTC time> <detail>", read by expense-api (GET /backup-status)
         mkdir -p /backups/status
         mark() { printf '%s %s\n' "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$3" > "/backups/status/$$1.$$2"; }
-        for n in 1 2; do
-          eval "url=\$$FTP$${n}_URL"
-          if [ -n "$$url" ]; then
-            # where it goes, without a password written into the URL
-            echo "$$url" | sed -E 's#//[^/@]*@#//#' > /backups/status/ftp$$n.target
-            command -v curl >/dev/null || apk add --no-cache -q curl || mark ftp$$n error "cannot install curl"
-          else
-            rm -f /backups/status/ftp$$n.target /backups/status/ftp$$n.ok /backups/status/ftp$$n.error
-          fi
-        done
+        if [ -n "$$FTP1_URL" ]; then
+          # where it goes, without a password written into the URL
+          echo "$$FTP1_URL" | sed -E 's#//[^/@]*@#//#' > /backups/status/ftp1.target
+          command -v curl >/dev/null || apk add --no-cache -q curl || mark ftp1 error "cannot install curl"
+        else
+          rm -f /backups/status/ftp1.target /backups/status/ftp1.ok /backups/status/ftp1.error
+        fi
+        if [ -n "$$COPY_DIR" ]; then
+          echo "$$COPY_DIR" > /backups/status/copy.target
+        else
+          rm -f /backups/status/copy.target /backups/status/copy.ok /backups/status/copy.error
+        fi
         while true; do
           f=/backups/financial-$$(date +%Y%m%d-%H%M).dump
           if err=$$(pg_dump -h postgres -U postgres -Fc financial 2>&1 > "$$f.tmp") && mv "$$f.tmp" "$$f"; then
@@ -214,17 +218,28 @@ services:
           else
             rm -f "$$f.tmp"; echo "backup FAILED: $$err"; mark local error "$$err"
           fi
-          for n in 1 2; do
-            eval "url=\$$FTP$${n}_URL; user=\$$FTP$${n}_USER; pass=\$$FTP$${n}_PASSWORD"
-            [ -n "$$url" ] && [ -f "$$f" ] && command -v curl >/dev/null || continue
+          if [ -n "$$FTP1_URL" ] && [ -f "$$f" ] && command -v curl >/dev/null; then
             # --ssl: TLS when the server offers it (FTPS), plain FTP otherwise
-            if err=$$(curl -sS --fail --ssl --ftp-create-dirs --retry 3 $${user:+-u} $${user:+"$$user:$$pass"} -T "$$f" "$${url%/}/" 2>&1); then
-              echo "uploaded $$f to FTP $$n"; mark ftp$$n ok "$$(basename "$$f")"
+            if err=$$(curl -sS --fail --ssl --ftp-create-dirs --retry 3 $${FTP1_USER:+-u} $${FTP1_USER:+"$$FTP1_USER:$$FTP1_PASSWORD"} \
+                -T "$$f" "$${FTP1_URL%/}/" 2>&1); then
+              echo "uploaded $$f to FTP"; mark ftp1 ok "$$(basename "$$f")"
             else
-              echo "FTP $$n upload FAILED: $$err"; mark ftp$$n error "$$err"
+              echo "FTP upload FAILED: $$err"; mark ftp1 error "$$err"
             fi
-          done
-          find /backups -name 'financial-*.dump' -mtime +$$KEEP_DAYS -delete
+          fi
+          if [ -n "$$COPY_DIR" ] && [ -f "$$f" ]; then
+            # the backup disk not mounted: the folder would sit on the same disk as data/backups
+            if [ "$$(stat -c %d /copy)" = "$$(stat -c %d /backups)" ]; then
+              echo "copy FAILED: $$COPY_DIR is on the same disk as data/backups"
+              mark copy error "$$COPY_DIR อยู่บนดิสก์เดียวกับ data/backups (HDD ไม่ได้ mount อยู่?)"
+            elif err=$$(cp "$$f" "/copy/$$(basename "$$f").tmp" 2>&1) && mv "/copy/$$(basename "$$f").tmp" "/copy/$$(basename "$$f")"; then
+              echo "copied $$f to $$COPY_DIR"; mark copy ok "$$(basename "$$f")"
+              find /copy -maxdepth 1 -name 'financial-*.dump' -mtime +$$COPY_KEEP_DAYS -delete
+            else
+              rm -f "/copy/$$(basename "$$f").tmp"; echo "copy FAILED: $$err"; mark copy error "$$err"
+            fi
+          fi
+          find /backups -maxdepth 1 -name 'financial-*.dump' -mtime +$$KEEP_DAYS -delete
           sleep 86400
         done
     networks:
