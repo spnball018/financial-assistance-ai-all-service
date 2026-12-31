@@ -120,7 +120,8 @@ are not in git, pulls `main` and the submodules, rebuilds, and waits until every
 dump to FTP (FTPS when the server offers it; old files there are not deleted), and `BACKUP_COPY_DIR` (a
 folder on another disk, e.g. a backup HDD) also gets a copy, kept `BACKUP_COPY_KEEP_DAYS` days (90). A copy
 is refused while that folder is on the same disk as `data/backups` (the HDD not mounted). Settings > Backup
-(admins) shows when each last succeeded or failed. The database keeps one dump per day. Images never change, so
+(admins) shows when each last succeeded or failed. `deploy/backup-now.sh` runs a round now (first time, or after changing
+`BACKUP_*`): it checks those folders, restarts `db-backup`, prints its log and the status. The database keeps one dump per day. Images never change, so
 each run copies only the images a destination does not have yet to its `images/` folder (`receipts/` =
 `data/receipts`, `receipts-archive/` = `RECEIPTS_ARCHIVE_DIR`); an image deleted here, by mistake or by the
 archive, stays there. On the backup disk they are deleted `BACKUP_IMAGES_KEEP_DAYS` (240) days after being

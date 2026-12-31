@@ -288,6 +288,8 @@ services:
             fi
           fi
           find /backups -maxdepth 1 -name 'financial-*.dump' -mtime +$$KEEP_DAYS -delete
+          # deploy/backup-now.sh waits for this line
+          echo "backup round done; next in 24 hours"
           sleep 86400
         done
     networks:
