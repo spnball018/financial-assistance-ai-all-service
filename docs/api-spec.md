@@ -327,6 +327,7 @@ multipart `file` (JPEG/PNG/WebP/HEIC, ไม่เกิน 10 MB) บันท�
 Errors: `409` รูปเดิมซ้ำ (เทียบ sha256) · `422` ชนิดไฟล์/ขนาดผิด หรือรายการแยกไม่ได้ · `503` ไม่ได้ตั้ง `GEMINI_API_KEY` (รูปถูกเก็บแล้ว อ่านทีหลังด้วย `/receipts/{id}/read`) ถ้าอ่านไม่สำเร็จ `ocr_status = failed` และ `ocr_error` เป็นชื่อ exception
 
 #### ✅ `GET /transactions/{id}/receipts` · `GET /receipts/{id}` · `GET /receipts/{id}/image` · `POST /receipts/{id}/read`
+อายุของรูป (ใบเสร็จและรูปหน้าจอ wallet, เมื่อตั้ง `RECEIPTS_ARCHIVE_DIR`): `image_state` = `full` 60 วันแรก (`RECEIPTS_FULL_DAYS`) → `archived` ย่อเป็น JPEG ด้านยาว 1600 px ย้ายไป HDD archive อีก 180 วัน (`RECEIPTS_ARCHIVE_DAYS`) → `removed` ลบไฟล์แล้ว `/image` ได้ `404` แต่รายการและผลที่อ่านได้ยังอยู่ · `image_state_at` เวลาที่เปลี่ยนสถานะ · ทำวันละครั้งเวลา `RECEIPTS_ARCHIVE_TIME` (03:30) ถ้าโฟลเดอร์ archive อยู่ดิสก์เดียวกับ `RECEIPTS_DIR` (HDD ไม่ได้ mount) จะไม่ย้ายอะไร
 ดูรายการใบเสร็จของรายการจ่าย, ดูใบเดียว, ดูรูป (`404` ถ้าไฟล์ถูกย้ายหรือลบออกจากโฟลเดอร์) และสั่งอ่านใหม่ (`RECEIPT_MODEL` ใช้แทน `GEMINI_MODEL` ได้)
 
 #### ✅ `POST /receipts/{id}/apply`

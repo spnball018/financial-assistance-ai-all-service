@@ -142,7 +142,7 @@ erDiagram
         int user_id FK "เจ้าของข้อมูล"
         bigint id PK
         bigint transaction_id FK "รายการจ่ายที่แนบ"
-        text storage_uri "path ของไฟล์ใน RECEIPTS_DIR (ไม่เก็บรูปใน DB)"
+        text storage_uri "path ใน RECEIPTS_DIR หรือ archive ตาม image_state (ไม่เก็บรูปใน DB)"
         text mime_type
         text sha256 "UK ต่อผู้ใช้"
         timestamptz uploaded_at
@@ -151,13 +151,15 @@ erDiagram
         text ocr_model
         text ocr_error
         timestamptz applied_at
+        text image_state "full | archived (ย่อ อยู่ HDD archive) | removed"
+        timestamptz image_state_at "เวลาที่ย้ายไป archive / ลบ"
     }
 
     wallet_screenshots {
         int user_id FK "เจ้าของข้อมูล"
         bigint id PK
         int account_id FK "บัญชี e-wallet (TrueMoney ฯลฯ)"
-        text storage_uri "path ของไฟล์ใน RECEIPTS_DIR"
+        text storage_uri "path ใน RECEIPTS_DIR หรือ archive ตาม image_state"
         text mime_type
         text sha256 "UK ต่อผู้ใช้"
         timestamptz uploaded_at
@@ -168,6 +170,8 @@ erDiagram
         jsonb ocr_progress "ขั้นระหว่างอ่านเบื้องหลัง"
         timestamptz ocr_progress_at "ขั้นขยับล่าสุด (ค้าง > 3 นาที = Stalled)"
         timestamptz applied_at
+        text image_state "full | archived | removed"
+        timestamptz image_state_at
     }
 
     funds {

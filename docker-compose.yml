@@ -92,12 +92,17 @@ services:
       - CREDIT_CARD_STATEMENT_SERVICE_URL=http://credit-card-statement-service:8000
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/financial
       - RECEIPTS_DIR=/data/receipts
+      # optional (./.env): images older than 60 days, shrunk, on another disk (receipts/archive.py)
+      - RECEIPTS_ARCHIVE_DIR=${RECEIPTS_ARCHIVE_DIR:-}
+      - RECEIPTS_ARCHIVE_PATH=/data/receipts-archive
       - BACKUPS_DIR=/backups
       - GOOGLE_OAUTH_CREDENTIALS_FILE=/app/credentials.json
       - PYTHONUNBUFFERED=1
     volumes:
       # receipt photos; the DB stores only their path (same folder as a local venv run uses)
       - ./data/receipts:/data/receipts
+      # RECEIPTS_ARCHIVE_DIR, or (unset: the archive is off) an unused folder
+      - ${RECEIPTS_ARCHIVE_DIR:-./data/receipts-archive}:/data/receipts-archive
       - ./data/backups:/backups:ro
       # the OAuth client (id + secret) for sign-in and Gmail, shared with gmail-service
       - ./credentials.json:/app/credentials.json:ro
@@ -187,11 +192,17 @@ services:
       - FTP1_PASSWORD=${BACKUP_FTP_PASSWORD:-}
       # optional (./.env): also copy each dump to a folder on another disk, e.g. /mnt/backup-hdd/pfa
       - COPY_DIR=${BACKUP_COPY_DIR:-}
+      - ARCHIVE_DIR=${RECEIPTS_ARCHIVE_DIR:-}
+      # image copies on the backup disk are deleted this long after they were copied (60 full + 180 archived)
+      - IMAGES_KEEP_DAYS=${BACKUP_IMAGES_KEEP_DAYS:-240}
       - COPY_KEEP_DAYS=${BACKUP_COPY_KEEP_DAYS:-90}
     volumes:
       - ./data/backups:/backups
       # BACKUP_COPY_DIR, or (unset, nothing is copied) the backups folder again
       - ${BACKUP_COPY_DIR:-./data/backups}:/copy
+      # images: full ones (last 60 days) and, with RECEIPTS_ARCHIVE_DIR, the shrunk ones on the archive disk
+      - ./data/receipts:/images/receipts:ro
+      - ${RECEIPTS_ARCHIVE_DIR:-./data/receipts-archive}:/images/receipts-archive:ro
     entrypoint:
       - sh
       - -c
@@ -218,25 +229,62 @@ services:
           else
             rm -f "$$f.tmp"; echo "backup FAILED: $$err"; mark local error "$$err"
           fi
-          if [ -n "$$FTP1_URL" ] && [ -f "$$f" ] && command -v curl >/dev/null; then
-            # --ssl: TLS when the server offers it (FTPS), plain FTP otherwise
-            if err=$$(curl -sS --fail --ssl --ftp-create-dirs --retry 3 $${FTP1_USER:+-u} $${FTP1_USER:+"$$FTP1_USER:$$FTP1_PASSWORD"} \
+          # Images never change (named by their hash), so they are not kept per day: each destination gets the
+          # images it does not have yet under images/, and nothing there is deleted when an image is deleted
+          # here (by mistake or by the archive), so a backup still has it.
+          dirs="receipts"; [ -n "$$ARCHIVE_DIR" ] && dirs="receipts receipts-archive"
+          listerr=""
+          if ! (cd /images && find $$dirs -type f ! -name '*.tmp') > /tmp/images.txt 2> /tmp/images.err; then
+            listerr="image list: $$(head -c 300 /tmp/images.err)"
+          fi
+          if [ -n "$$FTP1_URL" ] && command -v curl >/dev/null; then
+            # ftp1.images: what is on the FTP server already
+            touch /backups/status/ftp1.images; err="$$listerr"; new=0
+            if [ -f "$$f" ] && ! err=$$(curl -sS --fail --ssl --ftp-create-dirs --retry 3 $${FTP1_USER:+-u} $${FTP1_USER:+"$$FTP1_USER:$$FTP1_PASSWORD"} \
                 -T "$$f" "$${FTP1_URL%/}/" 2>&1); then
-              echo "uploaded $$f to FTP"; mark ftp1 ok "$$(basename "$$f")"
+              err="$$(basename "$$f"): $$err"
+            fi
+            while read -r p; do
+              grep -qxF "$$p" /backups/status/ftp1.images && continue
+              if e=$$(curl -sS --fail --ssl --ftp-create-dirs --retry 3 $${FTP1_USER:+-u} $${FTP1_USER:+"$$FTP1_USER:$$FTP1_PASSWORD"} \
+                  -T "/images/$$p" "$${FTP1_URL%/}/images/$$p" 2>&1); then
+                echo "$$p" >> /backups/status/ftp1.images; new=$$((new + 1))
+              else
+                err="$$p: $$e"
+              fi
+            done < /tmp/images.txt
+            if [ -z "$$err" ] && [ -f "$$f" ]; then
+              echo "uploaded $$f and $$new new images to FTP"; mark ftp1 ok "$$(basename "$$f") · รูปใหม่ $$new"
             else
               echo "FTP upload FAILED: $$err"; mark ftp1 error "$$err"
             fi
           fi
-          if [ -n "$$COPY_DIR" ] && [ -f "$$f" ]; then
+          if [ -n "$$COPY_DIR" ]; then
             # the backup disk not mounted: the folder would sit on the same disk as data/backups
             if [ "$$(stat -c %d /copy)" = "$$(stat -c %d /backups)" ]; then
               echo "copy FAILED: $$COPY_DIR is on the same disk as data/backups"
               mark copy error "$$COPY_DIR อยู่บนดิสก์เดียวกับ data/backups (HDD ไม่ได้ mount อยู่?)"
-            elif err=$$(cp "$$f" "/copy/$$(basename "$$f").tmp" 2>&1) && mv "/copy/$$(basename "$$f").tmp" "/copy/$$(basename "$$f")"; then
-              echo "copied $$f to $$COPY_DIR"; mark copy ok "$$(basename "$$f")"
-              find /copy -maxdepth 1 -name 'financial-*.dump' -mtime +$$COPY_KEEP_DAYS -delete
             else
-              rm -f "/copy/$$(basename "$$f").tmp"; echo "copy FAILED: $$err"; mark copy error "$$err"
+              err="$$listerr"; new=0; b=$$(basename "$$f")
+              if [ -f "$$f" ] && ! { e=$$(cp "$$f" "/copy/$$b.tmp" 2>&1) && mv "/copy/$$b.tmp" "/copy/$$b"; }; then
+                rm -f "/copy/$$b.tmp"; err="$$b: $$e"
+              fi
+              while read -r p; do
+                [ -e "/copy/images/$$p" ] && continue
+                if e=$$(mkdir -p "/copy/images/$$(dirname "$$p")" && cp "/images/$$p" "/copy/images/$$p.tmp" 2>&1) \
+                    && mv "/copy/images/$$p.tmp" "/copy/images/$$p"; then
+                  new=$$((new + 1))
+                else
+                  rm -f "/copy/images/$$p.tmp"; err="$$p: $$e"
+                fi
+              done < /tmp/images.txt
+              if [ -z "$$err" ] && [ -f "$$f" ]; then
+                echo "copied $$f and $$new new images to $$COPY_DIR"; mark copy ok "$$b · รูปใหม่ $$new"
+              else
+                echo "copy FAILED: $$err"; mark copy error "$$err"
+              fi
+              find /copy -maxdepth 1 -name 'financial-*.dump' -mtime +$$COPY_KEEP_DAYS -delete
+              [ -d /copy/images ] && find /copy/images -type f -mtime +$$IMAGES_KEEP_DAYS -delete
             fi
           fi
           find /backups -maxdepth 1 -name 'financial-*.dump' -mtime +$$KEEP_DAYS -delete

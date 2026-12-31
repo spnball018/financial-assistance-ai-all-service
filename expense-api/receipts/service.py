@@ -54,7 +54,7 @@ def _view(row, payment_amount: Optional[Decimal]) -> dict:
 
 
 _COLS = ("id, transaction_id, storage_uri, mime_type, sha256, uploaded_at, ocr_status, ocr_result, ocr_model, "
-         "ocr_error, applied_at")
+         "ocr_error, applied_at, image_state, image_state_at")
 
 
 def get_receipt(conn, uid: int, receipt_id: int) -> dict:
@@ -77,14 +77,15 @@ def list_for_transaction(conn, uid: int, txn_id: int) -> list[dict]:
 
 
 def image(conn, uid: int, receipt_id: int) -> tuple[bytes, str]:
-    row = conn.execute(text("SELECT storage_uri, mime_type FROM ledger.receipts WHERE id = :id AND user_id = :uid"),
+    row = conn.execute(text("SELECT storage_uri, mime_type, image_state FROM ledger.receipts "
+                            "WHERE id = :id AND user_id = :uid"),
                        {"id": receipt_id, "uid": uid}).first()
     if row is None:
         raise NotFound(receipt_id)
     try:
-        return storage.load(row.storage_uri), row.mime_type
+        return storage.load(row.storage_uri, row.image_state), row.mime_type
     except FileNotFoundError:
-        raise NotFound(receipt_id)  # the file was moved or deleted from RECEIPTS_DIR
+        raise NotFound(receipt_id)  # removed after the archive period, the archive disk is not there, ...
 
 
 def upload(conn, uid: int, txn_id: int, data: bytes, mime_type: str) -> dict:

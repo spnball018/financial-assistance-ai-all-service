@@ -63,6 +63,7 @@ export interface WalletScreenshot {
   id: number;
   account_id: number;
   uploaded_at: string;
+  image_state: ImageState;
   ocr_status: "pending" | "done" | "failed";
   ocr_result: { entries: WalletEntry[]; balance: number | null } | null;
   ocr_error: string | null;
@@ -260,11 +261,16 @@ export interface MerchantRule {
   transactions: number;
 }
 
+/** full: in RECEIPTS_DIR; archived: shrunk, on the archive disk (slow to open at first); removed: deleted with age */
+export type ImageState = "full" | "archived" | "removed";
+
 export interface Receipt {
   id: number;
   transaction_id: number | null;
   mime_type: string;
   uploaded_at: string;
+  image_state: ImageState;
+  image_state_at: string | null;
   ocr_status: "pending" | "done" | "failed";
   ocr_model: string | null;
   ocr_error: string | null;

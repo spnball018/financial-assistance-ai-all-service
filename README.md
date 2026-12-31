@@ -120,7 +120,17 @@ are not in git, pulls `main` and the submodules, rebuilds, and waits until every
 dump to FTP (FTPS when the server offers it; old files there are not deleted), and `BACKUP_COPY_DIR` (a
 folder on another disk, e.g. a backup HDD) also gets a copy, kept `BACKUP_COPY_KEEP_DAYS` days (90). A copy
 is refused while that folder is on the same disk as `data/backups` (the HDD not mounted). Settings > Backup
-(admins) shows when each last succeeded or failed. Restore with
+(admins) shows when each last succeeded or failed. The database keeps one dump per day. Images never change, so
+each run copies only the images a destination does not have yet to its `images/` folder (`receipts/` =
+`data/receipts`, `receipts-archive/` = `RECEIPTS_ARCHIVE_DIR`); an image deleted here, by mistake or by the
+archive, stays there. On the backup disk they are deleted `BACKUP_IMAGES_KEEP_DAYS` (240) days after being
+copied; on FTP nothing is deleted. `data/backups` itself holds no images (it is on the same disk).
+
+`RECEIPTS_ARCHIVE_DIR` (a folder on another disk, e.g. a power-saving HDD) turns on the image archive:
+receipt and screenshot images stay in full in `data/receipts` for 60 days, are then shrunk (JPEG, long edge
+1600 px) and moved there for 180 days, then deleted (`RECEIPTS_FULL_DAYS`, `RECEIPTS_ARCHIVE_DAYS`). The
+transactions and what was read from the images stay. Nothing moves while that folder is on the same disk as
+`data/receipts`. Restore the database with
 `pg_restore -h localhost -U postgres -d financial --clean <file>`.
 
 Cloudflare closes a request after 100 seconds, so a long first sync shows an error in the browser

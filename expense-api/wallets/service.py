@@ -44,7 +44,7 @@ STALL = timedelta(minutes=3)
 log = logging.getLogger(__name__)
 
 _COLS = ("id, account_id, storage_uri, mime_type, sha256, uploaded_at, ocr_status, ocr_result, ocr_model, ocr_error, "
-         "ocr_progress, ocr_progress_at, applied_at")
+         "ocr_progress, ocr_progress_at, applied_at, image_state, image_state_at")
 
 
 def _present(row) -> dict:
@@ -82,7 +82,7 @@ def list_for_account(conn, uid: int, account_id: int) -> list[dict]:
 def image(conn, uid: int, shot_id: int) -> tuple[bytes, str]:
     s = get(conn, uid, shot_id)
     try:
-        return storage.load(s["storage_uri"]), s["mime_type"]
+        return storage.load(s["storage_uri"], s["image_state"]), s["mime_type"]
     except FileNotFoundError:
         raise NotFound(shot_id)
 

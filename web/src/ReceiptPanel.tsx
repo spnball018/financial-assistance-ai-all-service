@@ -59,9 +59,14 @@ export function ReceiptPanel(props: {
 
   return (
     <div className="receipt-panel">
-      <a href={`/api/receipts/${receipt.id}/image`} target="_blank" rel="noreferrer" className="receipt-thumb">
-        <img src={`/api/receipts/${receipt.id}/image`} alt="ใบเสร็จ" />
-      </a>
+      {receipt.image_state === "removed" ? (
+        <div className="receipt-thumb muted small">รูปถูกลบตามอายุแล้ว (เก็บ 240 วัน) รายการที่อ่านได้ยังอยู่</div>
+      ) : (
+        <a href={`/api/receipts/${receipt.id}/image`} target="_blank" rel="noreferrer" className="receipt-thumb"
+          title={receipt.image_state === "archived" ? "รูปย่อจาก HDD archive: เปิดครั้งแรกอาจช้า" : undefined}>
+          <img src={`/api/receipts/${receipt.id}/image`} alt="ใบเสร็จ" loading="lazy" />
+        </a>
+      )}
       <div className="receipt-body">
         {receipt.ocr_status === "failed" && (
           <div className="message error">
