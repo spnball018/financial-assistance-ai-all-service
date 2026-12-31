@@ -20,7 +20,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: financial-ai-postgres
-    mem_limit: 512m
+    mem_limit: 256m
     cpus: 1.0
     environment:
       POSTGRES_USER: postgres
@@ -45,7 +45,7 @@ services:
     build:
       context: ./gmail-service
     container_name: financial-ai-gmail
-    mem_limit: 256m
+    mem_limit: 160m
     cpus: 0.5
     ports:
       - "127.0.0.1:8000:8000"
@@ -69,7 +69,7 @@ services:
     build:
       context: ./credit-card-statement-service
     container_name: financial-ai-credit-card-statement
-    mem_limit: 384m
+    mem_limit: 192m
     cpus: 0.5
     ports:
       - "127.0.0.1:8003:8000"
@@ -90,7 +90,7 @@ services:
     build:
       context: ./expense-api
     container_name: financial-ai-expense-api
-    mem_limit: 768m
+    mem_limit: 512m
     cpus: 1.0
     ports:
       - "127.0.0.1:8002:8000"
@@ -135,7 +135,7 @@ services:
     build:
       context: ./web
     container_name: financial-ai-web
-    mem_limit: 64m
+    mem_limit: 32m
     cpus: 0.25
     ports:
       - "127.0.0.1:3000:80"
@@ -150,7 +150,7 @@ services:
   caddy:
     image: caddy:2-alpine
     container_name: financial-ai-caddy
-    mem_limit: 128m
+    mem_limit: 64m
     cpus: 0.25
     ports:
       - "80:80"
@@ -179,7 +179,7 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     container_name: financial-ai-cloudflared
-    mem_limit: 128m
+    mem_limit: 64m
     cpus: 0.25
     command: tunnel --no-autoupdate run
     environment:
@@ -199,7 +199,7 @@ services:
   db-backup:
     image: postgres:16-alpine
     container_name: financial-ai-db-backup
-    mem_limit: 256m
+    mem_limit: 128m
     cpus: 0.5
     environment:
       - PGPASSWORD=${POSTGRES_PASSWORD:-postgres}
@@ -325,7 +325,7 @@ services:
     build:
       context: ./gmail-service
     container_name: financial-ai-gmail-auth
-    mem_limit: 256m
+    mem_limit: 160m
     cpus: 0.5
     ports:
       - "127.0.0.1:8080:8080"
@@ -345,7 +345,7 @@ services:
     build:
       context: ./langgraph
     container_name: financial-ai-chatbot
-    mem_limit: 512m
+    mem_limit: 384m
     cpus: 1.0
     command: python chatbot.py --label INBOX --max-results 20
     stdin_open: true
@@ -374,7 +374,7 @@ services:
     build:
       context: ./langgraph
     container_name: financial-ai-langgraph
-    mem_limit: 512m
+    mem_limit: 384m
     cpus: 1.0
     command: python main.py --label INBOX --max-results 20
     env_file:
